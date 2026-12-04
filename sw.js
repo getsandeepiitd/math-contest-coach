@@ -1,12 +1,13 @@
 // Offline support: keeps a copy of the app on the iPad.
-// It shows the saved copy right away and quietly downloads any updates
-// in the background, so changes you make appear the next time it opens.
+// It shows the saved copy right away and checks for updates in the
+// background. When a new version is found, the app reloads itself once.
 
-const CACHE = "contest-coach-v4";
+const CACHE = "contest-coach-v5";
 const FILES = ["./", "./index.html", "./problems.js", "./pictures.js", "./problems-more.js", "./strategies.js", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: "reload" skips the browser's own short-term cache, so we always get the newest files
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
@@ -18,11 +19,11 @@ self.addEventListener("activate", e => {
 });
 
 self.addEventListener("fetch", e => {
-  if (e.request.method !== "GET") return;
+  if (e.request.method !== "GET" || !e.request.url.startsWith(self.location.origin)) return;
   e.respondWith(
     caches.open(CACHE).then(async cache => {
       const cached = await cache.match(e.request, { ignoreSearch: true });
-      const fresh = fetch(e.request)
+      const fresh = fetch(e.request.url, { cache: "no-cache" })
         .then(res => { if (res.ok) cache.put(e.request, res.clone()); return res; })
         .catch(() => cached);
       return cached || fresh;

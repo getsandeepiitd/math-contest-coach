@@ -910,7 +910,8 @@ function showParent() {
     <p>Last backup: <b>${last ? new Date(last + "T12:00").toLocaleDateString() : "never"}</b>.${!last || daysBetween(last, today) > 14 ? ` <span class="warn" style="display:inline-block;padding:2px 10px">Back up soon!</span>` : ""}</p>
     <p class="fine" style="margin-top:0">Progress is saved only on this iPad. A backup is a small file you can save to iCloud Drive or Files, and restore later (even on a new iPad).</p>
     <div class="actions" style="justify-content:flex-start"><button class="btn small primary" id="bkBtn">💾 Back up now</button><button class="btn small" id="rsBtn">📂 Restore from backup</button><button class="btn small" id="rpBtn">🖨️ Print progress report</button></div>
-    <h3>Reset</h3><div class="actions" style="justify-content:flex-start"><button class="btn small danger" onclick="resetAll()">Reset all progress</button></div>`;
+    <h3>Reset</h3><div class="actions" style="justify-content:flex-start"><button class="btn small danger" onclick="resetAll()">Reset all progress</button></div>
+    <p class="fine">App version ${APP_VERSION}</p>`;
   $("parentBody").innerHTML = h;
   $("goalSave").onclick = () => { const v = Math.max(1, Math.min(100, parseInt($("goalIn").value, 10) || 10)); const dd = load(); dd.settings.goal = v; save(dd); toast(`🎯 Daily goal set to ${v}`); showParent(); };
   $("cAdd").onclick = () => {
@@ -1001,5 +1002,17 @@ function resetAll() {
 }
 
 // ---------------------------------------------------------------- start
+const APP_VERSION = 5;
 showHome();
-if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  // When a new version takes over, reload once so it shows right away (not mid-paper or mid-drill)
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    if (mode === "contest" || mode === "drill") toast("✨ An update is ready. It will appear next time you open the app.");
+    else location.reload();
+  });
+  navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
+}
