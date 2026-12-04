@@ -2,7 +2,7 @@
 // It shows the saved copy right away and quietly downloads any updates
 // in the background, so changes you make appear the next time it opens.
 
-const CACHE = "contest-coach-v3";
+const CACHE = "contest-coach-v4";
 const FILES = ["./", "./index.html", "./problems.js", "./pictures.js", "./problems-more.js", "./strategies.js", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", e => {

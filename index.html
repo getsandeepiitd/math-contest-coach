@@ -114,6 +114,42 @@
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   .chart { width: 100%; height: auto; display: block; }
 
+  /* today card */
+  .today { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .today .goaltxt { flex: 1; min-width: 180px; font-size: 18px; }
+  .today .goaltxt b { font-size: 22px; display: block; }
+  .countdown { width: 100%; border-top: 1px solid #e3e7f1; padding-top: 12px; display: grid; gap: 8px; }
+  .cd { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: #f3f6fc; border-radius: 14px; padding: 10px 14px; font-size: 17px; }
+  .warn { background: #fff8e1; border-radius: 12px; padding: 10px 14px; font-size: 16px; color: #8a5a00; }
+  /* tools, scratch pad, pacing */
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; margin: -6px 0 14px; }
+  .tools .btn { font-size: 16px; padding: 9px 14px; }
+  .tools .btn.on { background: #1e3c72; color: #fff; }
+  #padWrap { margin-bottom: 14px; }
+  .padbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .pen { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #c5cde0; padding: 0; }
+  .pen.on { box-shadow: 0 0 0 3px #ffb300; }
+  #padCanvas { display: block; width: 100%; height: 340px; border-radius: 14px; border: 2px solid #c5cde0; touch-action: none;
+    background-color: #fffef8; background-image: linear-gradient(#e8edf7 1px, transparent 1px), linear-gradient(90deg, #e8edf7 1px, transparent 1px); background-size: 28px 28px; }
+  .pace { background: #fff3e0; border-left: 6px solid #fb8c00; border-radius: 12px; padding: 12px 16px; font-size: 18px; margin-top: 12px; }
+  /* walkthrough */
+  .walk { border: 3px solid #1e3c72; border-radius: 18px; padding: 14px 16px; margin-top: 14px; background: #fbfcff; }
+  .walkhead { font-weight: 800; font-size: 20px; color: #1e3c72; margin-bottom: 6px; }
+  .walkpic .pic { max-width: 400px; }
+  .wstep { font-size: 19px; line-height: 1.55; padding: 6px 10px; border-radius: 10px; margin: 4px 0; animation: wfade .4s; color: #5a6283; }
+  .wstep.cur { background: #fff8e1; color: #1f2544; }
+  .wstep.cur .num { color: #e65100; font-weight: 800; display: inline-block; animation: npop .6s; }
+  .wdone { font-weight: 800; color: #2e7d32; font-size: 19px; margin-top: 6px; }
+  .walkctl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  @keyframes wfade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes npop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  /* explain + settings */
+  textarea.explain { width: 100%; min-height: 110px; font: inherit; font-size: 18px; border: 2px solid #c5cde0; border-radius: 12px; padding: 10px; }
+  .exitem { border-top: 1px solid #e3e7f1; padding: 12px 0; }
+  .exitem img { max-width: 100%; border: 1px solid #e3e7f1; border-radius: 10px; margin-top: 6px; }
+  .form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+  .form input, .form select { font: inherit; font-size: 17px; padding: 9px 10px; border: 2px solid #c5cde0; border-radius: 12px; background: #fff; }
+
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(140%); background: #1f2544; color: #fff; padding: 14px 22px; border-radius: 18px; font-size: 19px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.35); transition: transform .3s; z-index: 10; max-width: 92vw; text-align: center; }
   #toast.show { transform: translateX(-50%) translateY(0); }
 
@@ -140,6 +176,8 @@
   <!-- ============ HOME ============ -->
   <section id="home">
     <header><h1>🏆 Math Contest Coach</h1><span class="pill" id="streakPill"></span></header>
+
+    <div class="card today" id="todayCard"></div>
 
     <div class="card">
       <h2>📝 Contest practice papers</h2>
@@ -205,9 +243,14 @@
     <div class="card">
       <span class="tag" id="tag"></span><span class="tag" id="lvlTag"></span>
       <div class="qtext" id="qtext"></div>
+      <div class="tools" id="tools"></div>
+      <div id="padWrap" class="hidden"></div>
       <div id="answerArea"></div>
       <div class="feedback" id="feedback"></div>
+      <div id="pace"></div>
       <div id="extra"></div>
+      <div id="walkBox"></div>
+      <div id="explainBox"></div>
       <div class="actions" id="actions"></div>
       <div class="dots" id="dots"></div>
     </div>
@@ -254,6 +297,7 @@
 </div>
 
 <div id="printArea"></div>
+<input type="file" id="restoreFile" accept=".json,application/json" class="hidden">
 <div id="toast"></div>
 
 <script src="problems.js"></script>

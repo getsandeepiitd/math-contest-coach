@@ -1,5 +1,6 @@
 // =====================================================================
-//  Math Contest Coach: app logic (screens, saving progress, rewards)
+//  Math Contest Coach: app logic (screens, saving progress, rewards,
+//  walkthroughs, scratch pad, read-aloud, goals, backups, reports)
 // =====================================================================
 
 const $ = id => document.getElementById(id);
@@ -9,23 +10,30 @@ const TOPICS = [...new Set(GENERATORS.map(g => g.topic))];
 const genByName = name => GENERATORS.find(g => g.name === name);
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fmtSec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const daysBetween = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 86400000);
 
 // ---------------------------------------------------------------- saved data
 const KEY = "contestCoach";
-const blank = () => ({ topics: {}, contests: [], log: [], mistakes: {}, cleared: 0, adapt: {}, drills: [], badges: {}, days: [], lessons: [] });
+const blankSettings = () => ({ goal: 10, contests: [], voice: true, lastBackup: null });
+const blank = () => ({ topics: {}, contests: [], log: [], mistakes: {}, cleared: 0, adapt: {}, drills: [], badges: {}, days: [], lessons: [], explains: [], settings: blankSettings() });
 function load() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  return Object.assign(blank(), d || {});
+  d = Object.assign(blank(), d || {});
+  d.settings = Object.assign(blankSettings(), d.settings || {});
+  return d;
 }
 function save(d) {
   if (d.log.length > 5000) d.log = d.log.slice(-5000);
-  localStorage.setItem(KEY, JSON.stringify(d));
+  if (d.explains.length > 40) d.explains = d.explains.slice(-40);
+  try { localStorage.setItem(KEY, JSON.stringify(d)); }
+  catch { d.explains = d.explains.slice(-10).map(x => ({ ...x, img: null })); localStorage.setItem(KEY, JSON.stringify(d)); }
 }
+const todayCount = d => d.log.filter(x => x.d === dayKey()).length;
 
 // Called once per problem (first try in practice, or at the end of a paper)
 function record(p, ok, sec) {
-  const d = load(), day = dayKey();
+  const d = load(), day = dayKey(), before = todayCount(d);
   const t = d.topics[p.topic] || (d.topics[p.topic] = { right: 0, tries: 0 });
   t.tries++; if (ok) t.right++;
   d.log.push({ d: day, ty: p.type, tp: p.topic, L: p.level, ok: ok ? 1 : 0, s: Math.round(sec || 0) });
@@ -34,6 +42,7 @@ function record(p, ok, sec) {
   if (!ok) d.mistakes[p.type] = { L: Math.max(p.level, m ? m.L : 1), need: 2 };
   else if (m && p.level >= m.L) { m.need--; if (m.need <= 0) { delete d.mistakes[p.type]; d.cleared++; } }
   save(d);
+  if (before < d.settings.goal && before + 1 >= d.settings.goal) toast(`🎯 Daily goal reached: ${d.settings.goal} problems today!`);
 }
 
 // ---------------------------------------------------------------- toast messages
@@ -48,6 +57,35 @@ function nextToast() {
   setTimeout(() => { t.classList.remove("show"); setTimeout(nextToast, 350); }, 2600);
 }
 
+// ---------------------------------------------------------------- read aloud
+const canSpeak = "speechSynthesis" in window;
+const voiceOn = () => load().settings.voice;
+function sayable(html) {
+  const div = document.createElement("div");
+  div.innerHTML = html;
+  div.querySelectorAll("svg").forEach(e => e.remove());
+  div.querySelectorAll("table.arith").forEach(t => {
+    const rows = [...t.rows].map(r => [...r.cells].map(c => c.textContent.trim()).join(""));
+    const opRow = rows[rows.length - 2], op = opRow[0] === "−" ? "minus" : "plus", spaced = r => r.replace(/^[+−]/, "").split("").join(" ");
+    t.replaceWith(` ${rows.slice(0, -1).map(spaced).join(` ${op} `)} equals ${spaced(rows[rows.length - 1])}. `);
+  });
+  div.querySelectorAll("sup").forEach(s => s.replaceWith(` to the power of ${s.textContent}`));
+  div.querySelectorAll("br").forEach(b => b.replaceWith(". "));
+  return div.textContent
+    .replace(/(\d)×(\d)/g, "$1 by $2").replace(/×/g, " times ").replace(/÷/g, " divided by ").replace(/−/g, " minus ").replace(/\+/g, " plus ")
+    .replace(/=/g, " equals ").replace(/→/g, ", so ").replace(/←/g, ", ").replace(/°/g, " degrees").replace(/¢/g, " cents")
+    .replace(/\$(\d+)/g, "$1 dollars").replace(/(\d)\/(\d)/g, "$1 over $2").replace(/[✓✗↘↙…]/g, " ").replace(/\.\s*\./g, ".").replace(/\s+/g, " ").trim();
+}
+function speak(text, onend) {
+  if (!canSpeak) { if (onend) onend(); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95; u.lang = "en-US";
+  if (onend) { let done = false; const fin = () => { if (!done) { done = true; onend(); } }; u.onend = fin; u.onerror = fin; }
+  speechSynthesis.speak(u);
+}
+function stopSpeaking() { if (canSpeak) speechSynthesis.cancel(); }
+
 // ---------------------------------------------------------------- streaks & badges
 function streakOf(d) {
   const days = new Set(d.days), cur = new Date();
@@ -57,13 +95,15 @@ function streakOf(d) {
   return n;
 }
 function statsOf(d) {
-  const right = d.log.filter(x => x.ok).length;
+  const perDay = {};
+  d.log.forEach(x => { perDay[x.d] = (perDay[x.d] || 0) + 1; });
   return {
-    right, streak: streakOf(d), hardRight: d.log.filter(x => x.ok && x.L === 3).length,
+    right: d.log.filter(x => x.ok).length, streak: streakOf(d), hardRight: d.log.filter(x => x.ok && x.L === 3).length,
     papers: d.contests.length, paperIds: new Set(d.contests.map(c => c.id)),
     perfect: d.contests.filter(c => c.score === c.total && c.total >= 5).length,
     cleared: d.cleared, bestDrill: Math.max(0, ...d.drills.map(x => x.score)),
     topicsDone: TOPICS.filter(t => d.topics[t] && d.topics[t].right > 0).length, lessons: d.lessons.length,
+    goalDays: Object.values(perDay).filter(n => n >= d.settings.goal).length, explains: d.explains.length,
   };
 }
 const BADGES = [
@@ -77,6 +117,7 @@ const BADGES = [
   { id: "st7", i: "📅", n: "Full week", t: "7-day streak", f: s => s.streak >= 7 },
   { id: "st14", i: "💪", n: "Unstoppable", t: "14-day streak", f: s => s.streak >= 14 },
   { id: "st30", i: "🏔️", n: "Mountain top", t: "30-day streak", f: s => s.streak >= 30 },
+  { id: "goal5", i: "🎯", n: "Goal getter", t: "Hit the daily goal 5 days", f: s => s.goalDays >= 5 },
   { id: "hard10", i: "🧗", n: "Climber", t: "10 Hard correct", f: s => s.hardRight >= 10 },
   { id: "hard50", i: "🦅", n: "Eagle", t: "50 Hard correct", f: s => s.hardRight >= 50 },
   { id: "paper1", i: "📝", n: "Test taker", t: "Finish a paper", f: s => s.papers >= 1 },
@@ -86,6 +127,7 @@ const BADGES = [
   { id: "kangaroo", i: "🦘", n: "Kangaroo ready", t: "Finish a Kangaroo paper", f: s => s.paperIds.has("kangaroo") },
   { id: "perfect", i: "💯", n: "Perfect!", t: "Perfect paper score", f: s => s.perfect >= 1 },
   { id: "fix10", i: "🔧", n: "Fixer", t: "Clear 10 mistakes", f: s => s.cleared >= 10 },
+  { id: "explain5", i: "✍️", n: "Explainer", t: "Explain 5 solutions", f: s => s.explains >= 5 },
   { id: "speed20", i: "⚡", n: "Quick", t: "20+ in a speed drill", f: s => s.bestDrill >= 20 },
   { id: "speed30", i: "🌩️", n: "Lightning", t: "30+ in a speed drill", f: s => s.bestDrill >= 30 },
   { id: "speed40", i: "🏎️", n: "Race car", t: "40+ in a speed drill", f: s => s.bestDrill >= 40 },
@@ -100,14 +142,16 @@ function checkBadges() {
 
 // ---------------------------------------------------------------- app state
 let mode = null;              // "practice" | "contest" | "drill"
-let practice = null;          // { kind: normal|review|strategy, gens, strategy }
-let current = null, value = "", firstTry = true, shownAt = 0;
+let practice = null;          // { kind: normal|review|strategy|similar, ... }
+let current = null, value = "", firstTry = true, shownAt = 0, lastOk = false;
 let activeTopics = new Set(TOPICS);
 let practiceLevel = 0;        // 0 = smart, 1-3 fixed
 let contest = null, tick = null, lessonsReturn = "home";
 
 const SCREENS = ["home", "intro", "play", "results", "lessons", "drill", "parent"];
 function show(id) {
+  stopWalk();
+  stopSpeaking();
   SCREENS.forEach(s => $(s).classList.toggle("hidden", s !== id));
   window.scrollTo(0, 0);
 }
@@ -139,8 +183,32 @@ function showHome() {
   $("streakPill").textContent = s.streak ? `🔥 ${s.streak}-day streak` : "Start a streak today!";
   const mc = Object.keys(d.mistakes).length;
   $("mistakeCount").textContent = mc ? `(${mc})` : "";
-  renderPapers(); renderChips(); renderStats(d); renderBadges(d);
+  renderToday(d); renderPapers(); renderChips(); renderStats(d); renderBadges(d);
   show("home");
+}
+
+function ringSVG(frac) {
+  const r = 34, C = 2 * Math.PI * r, f = Math.min(1, frac);
+  return `<svg width="92" height="92" viewBox="0 0 92 92" aria-hidden="true"><circle cx="46" cy="46" r="${r}" fill="none" stroke="#e8edf7" stroke-width="12"/>
+    <circle cx="46" cy="46" r="${r}" fill="none" stroke="${f >= 1 ? "#2e7d32" : "#ffb300"}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 46 46)"/>
+    <text x="46" y="53" text-anchor="middle" font-size="20" font-weight="800" fill="#1f2544">${Math.round(f * 100)}%</text></svg>`;
+}
+function renderToday(d) {
+  const n = todayCount(d), goal = d.settings.goal, card = $("todayCard");
+  card.innerHTML = `${ringSVG(n / goal)}<div class="goaltxt"><b>Today: ${n} of ${goal} problems</b>${n >= goal ? "Goal reached! 🎉 Keep going or take a break." : `${goal - n} more to reach today's goal.`}</div>`;
+  const today = dayKey(), up = d.settings.contests.filter(c => c.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+  const cd = el("div", "countdown");
+  if (up.length) up.forEach(c => {
+    const paper = PAPERS.find(p => p.id === c.id), days = daysBetween(today, c.date);
+    const when = days === 0 ? "is TODAY! Good luck! 🍀" : days === 1 ? "is tomorrow!" : `in ${days} days`;
+    const row = el("div", "cd", `<span>${paper ? paper.icon : "🏆"} <b>${paper ? paper.name.replace("-style", "") : c.name || "Contest"}</b> ${when}</span>`);
+    if (paper && days > 0) { const b = el("button", "btn small primary", "Practice paper"); b.onclick = () => showIntro(paper); row.append(b); }
+    cd.append(row);
+  });
+  else cd.append(el("div", "muted", "No contest dates yet. A parent can add them in 👪 Parent view."));
+  const last = d.settings.lastBackup;
+  if (d.log.length >= 30 && (!last || daysBetween(last, today) > 14)) cd.append(el("div", "warn", "💾 Time to back up progress! Ask a parent to tap Back up in 👪 Parent view."));
+  card.append(cd);
 }
 
 function renderPapers() {
@@ -193,7 +261,7 @@ function showIntro(p) {
   $("introTitle").textContent = `${p.icon} ${p.name} practice paper (${p.sub})`;
   $("introBody").innerHTML = `<p>${p.note}</p>
     <ul><li><b>${p.count}</b> problems, easiest first</li><li><b>${p.minutes}</b> minutes on the timer (about ${Math.round((p.minutes / p.count) * 10) / 10} min per problem)</li>
-    <li>You can skip around and come back to problems</li><li>Have scratch paper and a pencil ready ✏️</li></ul>`;
+    <li>You can skip around and come back to problems</li><li>Have scratch paper and a pencil ready ✏️ (or use the scratch pad)</li></ul>`;
   $("introStart").onclick = () => startContest(p);
   $("introPrint").onclick = () => printPaper(p);
   show("intro");
@@ -253,6 +321,7 @@ function keypad(onKey, extra) {
 const onContestChange = () => { contest.answers[contest.idx] = value; renderDots(); };
 
 document.addEventListener("keydown", e => {
+  if (e.target && /TEXTAREA|INPUT|SELECT/.test(e.target.tagName)) return;
   if (mode === "drill") {
     if (/^[0-9]$/.test(e.key)) drillKey(e.key); else if (e.key === "Backspace") drillKey("⌫");
     return;
@@ -275,42 +344,210 @@ function setTags(p, label) {
   $("lvlTag").className = "tag l" + p.level;
 }
 const qHTML = p => (p.svg || "") + p.text;
-
-// ---------------------------------------------------------------- PRACTICE
-function startPractice(kind, strategyId) {
-  mode = "practice";
-  practice = { kind, strategy: strategyId };
-  if (kind === "strategy") {
-    practice.gens = GENERATORS.filter(g => STRATEGY_FOR[g.name] === strategyId);
-    const st = STRATEGIES.find(s => s.id === strategyId);
-    $("modeLabel").textContent = `${st.icon} ${st.title}`;
-  } else $("modeLabel").textContent = kind === "review" ? "🔁 My mistakes" : "Practice";
-  $("timer").textContent = ""; $("dots").innerHTML = "";
-  nextPractice();
-  show("play");
+function questionSpeech(p) {
+  let t = sayable(p.text);
+  if (p.choices) t += ". The choices are: " + p.choices.map((c, i) => (p.choices.length <= 5 ? `${LETTERS[i]}, ` : "") + c).join(". ");
+  return t;
 }
 
+// Tools row above the answer: read aloud + scratch pad
+function renderTools(p) {
+  const t = $("tools"); t.innerHTML = "";
+  if (canSpeak) { const r = el("button", "btn", "🔊 Read aloud"); r.onclick = () => speak(questionSpeech(p)); t.append(r); }
+  const s = el("button", "btn" + (pad.open ? " on" : ""), "✏️ Scratch pad");
+  s.onclick = () => { togglePad(); s.classList.toggle("on", pad.open); };
+  t.append(s);
+}
+
+// ---------------------------------------------------------------- SCRATCH PAD
+const pad = { open: false, color: "#1f2544", eraser: false, ink: false, canvas: null, ctx: null, w: 0, h: 340, drawing: false, last: null };
+function buildPad() {
+  const wrap = $("padWrap");
+  wrap.innerHTML = "";
+  const bar = el("div", "padbar");
+  [["#1f2544", "Black"], ["#1e88e5", "Blue"], ["#e53935", "Red"], ["#2e7d32", "Green"]].forEach(([c, name]) => {
+    const b = el("button", "pen" + (c === pad.color && !pad.eraser ? " on" : ""));
+    b.style.background = c; b.title = name; b.setAttribute("aria-label", name + " pen");
+    b.onclick = () => { pad.color = c; pad.eraser = false; bar.querySelectorAll(".pen").forEach(x => x.classList.remove("on")); b.classList.add("on"); er.classList.remove("on"); };
+    bar.append(b);
+  });
+  const er = el("button", "btn small", "🧽 Eraser");
+  er.onclick = () => { pad.eraser = !pad.eraser; er.classList.toggle("on", pad.eraser); };
+  const clr = el("button", "btn small", "🗑️ Clear");
+  clr.onclick = clearPad;
+  bar.append(er, clr);
+  const c = el("canvas"); c.id = "padCanvas";
+  wrap.append(bar, c);
+  pad.canvas = c;
+  const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.addEventListener("pointerdown", e => { e.preventDefault(); pad.drawing = true; pad.last = pos(e); c.setPointerCapture(e.pointerId); dot(pad.last, e); });
+  c.addEventListener("pointermove", e => {
+    if (!pad.drawing) return;
+    e.preventDefault();
+    const p = pos(e), ctx = pad.ctx;
+    ctx.globalCompositeOperation = pad.eraser ? "destination-out" : "source-over";
+    ctx.strokeStyle = pad.color;
+    ctx.lineWidth = pad.eraser ? 24 : 2 + (e.pressure && e.pointerType === "pen" ? e.pressure * 4 : 1.5);
+    ctx.beginPath(); ctx.moveTo(pad.last[0], pad.last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+    pad.last = p; pad.ink = true;
+  });
+  const end = () => { pad.drawing = false; };
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  sizePad();
+}
+function dot(p) {
+  if (pad.eraser) return;
+  const ctx = pad.ctx;
+  ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = pad.color;
+  ctx.beginPath(); ctx.arc(p[0], p[1], 1.8, 0, Math.PI * 2); ctx.fill(); pad.ink = true;
+}
+function sizePad() {
+  const c = pad.canvas, dpr = window.devicePixelRatio || 1;
+  pad.w = c.clientWidth || c.parentElement.clientWidth || 600;
+  c.width = pad.w * dpr; c.height = pad.h * dpr;
+  pad.ctx = c.getContext("2d");
+  pad.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  pad.ctx.lineCap = "round"; pad.ctx.lineJoin = "round";
+}
+function togglePad() {
+  pad.open = !pad.open;
+  $("padWrap").classList.toggle("hidden", !pad.open);
+  if (pad.open && !pad.canvas) buildPad();
+  else if (pad.open && pad.canvas.clientWidth && Math.abs(pad.canvas.clientWidth - pad.w) > 2) { const img = padImage(); sizePad(); padRestore(img); }
+}
+function clearPad() { if (!pad.ctx) return; pad.ctx.clearRect(0, 0, pad.w, pad.h); pad.ink = false; }
+const padImage = () => (pad.canvas && pad.ink ? pad.canvas.toDataURL() : null);
+function padRestore(url) {
+  clearPad();
+  if (!url || !pad.ctx) return;
+  const img = new Image();
+  img.onload = () => { pad.ctx.globalCompositeOperation = "source-over"; pad.ctx.drawImage(img, 0, 0, pad.w, pad.h); pad.ink = true; };
+  img.src = url;
+}
+function padSnapshot() {
+  if (!pad.canvas || !pad.ink) return null;
+  const w = Math.min(600, pad.w), h = Math.round((w / pad.w) * pad.h), t = document.createElement("canvas");
+  t.width = w; t.height = h;
+  const x = t.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(pad.canvas, 0, 0, w, h);
+  return t.toDataURL("image/jpeg", 0.6);
+}
+window.addEventListener("resize", () => { if (pad.open && pad.canvas && Math.abs(pad.canvas.clientWidth - pad.w) > 2) { const img = padImage(); sizePad(); padRestore(img); } });
+
+// ---------------------------------------------------------------- WALKTHROUGH ("Watch it solved")
+let walkState = null;
+function stopWalk() {
+  if (!walkState) return;
+  clearTimeout(walkState.timer); clearInterval(walkState.frameTimer);
+  walkState = null;
+  stopSpeaking();
+}
+const walkSteps = p => p.walk || p.solution.split("<br>").map((html, i) => ({ html, ov: p.anim ? p.anim[i] : undefined }));
+const markNums = html => html.replace(/(<[^>]+>)|(\d+)/g, (m, tag, num) => tag || `<span class="num">${num}</span>`);
+
+function playWalk(p, container) {
+  stopWalk();
+  const steps = walkSteps(p), pic = p.walkSvg || p.svg || "";
+  container.innerHTML = "";
+  const w = el("div", "walk", `<div class="walkhead">▶ Watch it solved</div>${pic ? `<div class="walkpic">${pic}</div>` : ""}<div class="walksteps"></div><div class="walkctl"></div>`);
+  container.append(w);
+  const svg = w.querySelector(".walkpic svg");
+  let ovG = null;
+  if (svg) { ovG = document.createElementNS("http://www.w3.org/2000/svg", "g"); svg.append(ovG); }
+  const stepsBox = w.querySelector(".walksteps"), ctl = w.querySelector(".walkctl");
+  const st = (walkState = { i: -1, paused: false, timer: null, frameTimer: null, lastOv: "", framesEnd: 0 });
+  const pauseBtn = el("button", "btn small", "⏸ Pause"), replayBtn = el("button", "btn small", "↺ Replay"), voiceBtn = el("button", "btn small");
+  const voiceLabel = () => { voiceBtn.textContent = voiceOn() ? "🔊 Voice on" : "🔇 Voice off"; };
+  voiceLabel();
+  if (!canSpeak) voiceBtn.style.display = "none";
+  ctl.append(pauseBtn, replayBtn, voiceBtn);
+  replayBtn.onclick = () => playWalk(p, container);
+  voiceBtn.onclick = () => { const d = load(); d.settings.voice = !d.settings.voice; save(d); voiceLabel(); if (!d.settings.voice) stopSpeaking(); };
+  pauseBtn.onclick = () => {
+    if (walkState !== st) return;
+    st.paused = !st.paused;
+    pauseBtn.textContent = st.paused ? "▶ Play" : "⏸ Pause";
+    if (st.paused) { clearTimeout(st.timer); stopSpeaking(); } else showStep(st.i + 1);
+  };
+
+  function setOv(ov) {
+    if (!ovG) return;
+    clearInterval(st.frameTimer);
+    if (ov === undefined) ov = st.lastOv;
+    st.lastOv = ov;
+    if (Array.isArray(ov)) {
+      const ms = Math.max(250, Math.min(700, 5000 / ov.length));
+      let f = 0;
+      ovG.innerHTML = ov[0] || "";
+      st.framesEnd = Date.now() + ms * ov.length;
+      st.frameTimer = setInterval(() => { f++; if (f >= ov.length || walkState !== st) { clearInterval(st.frameTimer); return; } ovG.innerHTML = ov[f]; }, ms);
+    } else { ovG.innerHTML = ov || ""; st.framesEnd = 0; }
+  }
+  function showStep(i) {
+    if (walkState !== st || st.paused) return;
+    st.i = i;
+    stepsBox.querySelectorAll(".wstep").forEach(e => e.classList.remove("cur"));
+    if (i >= steps.length) {
+      pauseBtn.style.display = "none";
+      stepsBox.append(el("div", "wdone", "✅ That's it!"));
+      return;
+    }
+    const s = el("div", "wstep cur", markNums(steps[i].html));
+    stepsBox.append(s);
+    s.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    setOv(steps[i].ov);
+    const next = () => {
+      if (walkState !== st || st.paused) return;
+      st.timer = setTimeout(() => showStep(i + 1), Math.max(700, st.framesEnd - Date.now() + 400));
+    };
+    const words = sayable(steps[i].html);
+    if (voiceOn() && canSpeak) speak(words, next);
+    else st.timer = setTimeout(next, Math.max(2500, words.split(" ").length * 380));
+  }
+  w.scrollIntoView({ block: "start", behavior: "smooth" });
+  showStep(0);
+}
+
+// ---------------------------------------------------------------- PRACTICE
+function startPractice(kind, extra) {
+  mode = "practice";
+  practice = { kind, ...(extra || {}) };
+  if (kind === "strategy") {
+    practice.gens = GENERATORS.filter(g => STRATEGY_FOR[g.name] === practice.strategy);
+    const st = STRATEGIES.find(s => s.id === practice.strategy);
+    $("modeLabel").textContent = `${st.icon} ${st.title}`;
+  } else if (kind === "similar") $("modeLabel").textContent = `🔁 More like this`;
+  else $("modeLabel").textContent = kind === "review" ? "🔁 My mistakes" : "Practice";
+  $("timer").textContent = ""; $("dots").innerHTML = ""; $("pace").innerHTML = "";
+  show("play");
+  nextPractice();
+}
+function startSimilar(type, L) { startPractice("similar", { gen: genByName(type), L }); }
 function startReview() {
   if (!Object.keys(load().mistakes).length) { toast("No mistakes to review. Great job! 🎉"); return; }
   startPractice("review");
 }
 
 function nextPractice() {
+  stopWalk(); stopSpeaking();
   if (practice.kind === "review") {
     const m = load().mistakes, types = Object.keys(m).filter(genByName);
     if (!types.length) { toast("All mistakes fixed! 🎉"); showHome(); return; }
     const ty = pick(types);
     current = makeProblem([genByName(ty)], m[ty].L);
     $("modeLabel").textContent = `🔁 My mistakes (${types.length} left)`;
-  } else {
+  } else if (practice.kind === "similar") current = makeProblem([practice.gen], practice.L);
+  else {
     const gens = practice.kind === "strategy" ? practice.gens : activeGens();
     current = practiceLevel ? makeProblem(gens, practiceLevel) : smartProblem(gens);
   }
-  value = ""; firstTry = true; shownAt = Date.now();
+  value = ""; firstTry = true; lastOk = false; shownAt = Date.now();
   setTags(current, current.topic);
   $("qtext").innerHTML = qHTML(current);
   $("feedback").textContent = ""; $("feedback").className = "feedback";
-  $("extra").innerHTML = "";
+  ["extra", "walkBox", "explainBox"].forEach(id => { $(id).innerHTML = ""; });
+  renderTools(current);
+  clearPad();
   renderAnswer(current, () => {});
   practiceButtons(false);
   window.scrollTo(0, 0);
@@ -318,14 +555,18 @@ function nextPractice() {
 
 function practiceButtons(solved) {
   const a = $("actions"); a.innerHTML = "";
+  const watch = el("button", "btn", "▶ Watch it solved");
+  watch.onclick = () => { if (firstTry) firstResult(false); if (!solved) practiceButtons(true); playWalk(current, $("walkBox")); };
   if (!solved) {
     const check = el("button", "btn primary", "Check ✓"); check.onclick = checkPractice;
     const hint = el("button", "btn", "💡 Hint"); hint.onclick = () => showBox("hint");
     const sol = el("button", "btn", "📖 Show solution"); sol.onclick = () => { if (firstTry) firstResult(false); reveal(); };
-    a.append(check, hint, sol);
+    a.append(check, hint, sol, watch);
   } else {
     const next = el("button", "btn green", "Next problem →"); next.onclick = nextPractice;
-    a.append(next);
+    const sim = el("button", "btn", "🔁 Try a similar one"); sim.onclick = () => (practice.kind === "similar" ? nextPractice() : startSimilar(current.type, current.level));
+    a.append(next, sim, watch);
+    if (lastOk) { const ex = el("button", "btn", "✍️ Explain how you solved it"); ex.onclick = openExplain; a.append(ex); }
   }
 }
 
@@ -345,7 +586,7 @@ function reveal() { showBox("sol"); practiceButtons(true); }
 function firstResult(ok) {
   firstTry = false;
   record(current, ok, (Date.now() - shownAt) / 1000);
-  if (practice.kind !== "review" && !practiceLevel) adaptUpdate(current.topic, ok);
+  if (practice.kind !== "review" && practice.kind !== "similar" && !practiceLevel) adaptUpdate(current.topic, ok);
   checkBadges();
 }
 
@@ -354,8 +595,33 @@ function checkPractice() {
   const ok = isRight(current, value);
   if (firstTry) firstResult(ok);
   const fb = $("feedback");
-  if (ok) { fb.textContent = pick(["Correct! 🎉", "Nice work! 🌟", "You got it! 🚀", "Brilliant! 🧠"]); fb.className = "feedback ok"; reveal(); }
-  else { fb.textContent = "Not quite. Try again, or use a hint. 💪"; fb.className = "feedback no"; }
+  if (ok) { lastOk = true; fb.textContent = pick(["Correct! 🎉", "Nice work! 🌟", "You got it! 🚀", "Brilliant! 🧠"]); fb.className = "feedback ok"; reveal(); }
+  else { fb.textContent = "Not quite. Try again, use a hint, or watch it solved. 💪"; fb.className = "feedback no"; }
+}
+
+// ---------------------------------------------------------------- EXPLAIN YOUR THINKING
+function openExplain() {
+  const b = $("explainBox");
+  b.innerHTML = "";
+  const box = el("div", "box", `<b>✍️ How did you solve it?</b> Tell it like you're teaching a friend.`);
+  const ta = el("textarea", "explain"); ta.placeholder = "First I... then I...";
+  const lbl = el("label", null, ` Include my scratch pad drawing`);
+  const cb = el("input"); cb.type = "checkbox"; cb.checked = pad.ink; cb.disabled = !pad.ink; lbl.prepend(cb);
+  if (!pad.ink) lbl.style.color = "#9aa1b9";
+  const saveB = el("button", "btn small primary", "Save");
+  saveB.onclick = () => {
+    const note = ta.value.trim(), img = cb.checked ? padSnapshot() : null;
+    if (!note && !img) { toast("Write or draw something first ✏️"); return; }
+    const d = load();
+    d.explains.push({ day: dayKey(), type: current.type, level: current.level, q: current.text, svg: current.svg || "", answer: String(current.answer), note, img });
+    save(d);
+    b.innerHTML = "";
+    toast("✍️ Saved! A parent can read it in Parent view.");
+    checkBadges();
+  };
+  box.append(el("br"), ta, el("br"), lbl, el("br"), saveB);
+  b.append(box);
+  ta.focus();
 }
 
 // ---------------------------------------------------------------- PAPERS / CONTESTS
@@ -367,34 +633,53 @@ function startQuickQuiz() {
 
 function startContest(paper, given) {
   mode = "contest";
-  const problems = given || makePaper(paper.levels, paper.multipleChoice);
-  contest = { paper, problems, answers: Array(problems.length).fill(""), time: Array(problems.length).fill(0), idx: 0, enterAt: Date.now(), startAt: Date.now(), endAt: Date.now() + paper.minutes * 60000 };
+  const problems = given || makePaper(paper.levels, paper.multipleChoice), n = problems.length;
+  contest = { paper, problems, answers: Array(n).fill(""), time: Array(n).fill(0), scratch: Array(n).fill(null), nudged: new Set(), half: false,
+    idx: 0, enterAt: Date.now(), startAt: Date.now(), endAt: Date.now() + paper.minutes * 60000 };
   $("modeLabel").textContent = paper.name;
-  $("feedback").textContent = ""; $("extra").innerHTML = "";
+  ["feedback", "extra", "walkBox", "explainBox", "pace"].forEach(id => { $(id).innerHTML = ""; });
+  show("play");
   showContestProblem();
   updateTimer();
   clearInterval(tick);
   tick = setInterval(updateTimer, 500);
-  show("play");
 }
 
 function updateTimer() {
-  const left = Math.max(0, contest.endAt - Date.now());
+  const total = contest.paper.minutes * 60000, left = Math.max(0, contest.endAt - Date.now());
   $("timer").textContent = `⏱ ${fmtSec(Math.ceil(left / 1000))}`;
   $("timer").classList.toggle("low", left < 60000);
+  // Pacing coach
+  const n = contest.problems.length, allow = (contest.paper.minutes * 60) / n, i = contest.idx;
+  const onThis = contest.time[i] + (Date.now() - contest.enterAt) / 1000;
+  if (n > 1 && onThis > allow * 1.5 && !contest.nudged.has(i)) {
+    contest.nudged.add(i);
+    $("pace").innerHTML = `<div class="pace">⏰ You've spent ${Math.floor(onThis / 60)} minutes on this problem. The pace for this paper is about ${Math.round(allow / 6) / 10} minutes per problem. It's OK to skip it and come back at the end!</div>`;
+  }
+  if (!contest.half && left <= total / 2 && n > 1) {
+    contest.half = true;
+    toast(`⏳ Halfway! You've answered ${contest.answers.filter(a => a).length} of ${n}.`);
+  }
   if (left === 0) finishContest(true);
 }
 
 const pointsFor = p => (contest.paper.points ? contest.paper.points[p.level] : 1);
-function leaveProblem() { contest.time[contest.idx] += (Date.now() - contest.enterAt) / 1000; }
+function leaveProblem() {
+  contest.time[contest.idx] += (Date.now() - contest.enterAt) / 1000;
+  contest.scratch[contest.idx] = padImage();
+}
 function goTo(i) { leaveProblem(); contest.idx = i; showContestProblem(); }
 
 function showContestProblem() {
   const p = contest.problems[contest.idx];
   contest.enterAt = Date.now();
   value = contest.answers[contest.idx];
+  stopSpeaking();
+  $("pace").innerHTML = "";
   setTags(p, `Problem ${contest.idx + 1} of ${contest.problems.length}${contest.paper.points ? ` · ${pointsFor(p)} points` : ""}`);
   $("qtext").innerHTML = qHTML(p);
+  renderTools(p);
+  padRestore(contest.scratch[contest.idx]);
   renderAnswer(p, onContestChange);
   const a = $("actions"); a.innerHTML = "";
   const prev = el("button", "btn", "◀ Back"); prev.disabled = contest.idx === 0; prev.onclick = () => goTo(contest.idx - 1);
@@ -426,6 +711,7 @@ function finishContest(timeUp) {
   clearInterval(tick);
   leaveProblem();
   mode = null;
+  clearPad();
   const { paper, problems, answers, time } = contest, used = Math.min((Date.now() - contest.startAt) / 1000, paper.minutes * 60);
   let score = 0, points = 0, maxPoints = 0;
   const list = $("reviewList"); list.innerHTML = "";
@@ -440,11 +726,19 @@ function finishContest(timeUp) {
       <div style="font-size:19px;margin-top:8px">${qHTML(p)}</div>
       <div class="res" style="color:${ok ? "#2e7d32" : "#c62828"}">${ok ? "✅" : "❌"} Your answer: ${answers[i] ? letter(answers[i]) + answers[i] : "(blank)"}${ok ? "" : ` · Correct: ${letter(p.answer)}${p.answer}`}</div>
       <details${ok ? "" : " open"}><summary>Solution</summary><div class="box sol">${p.solution}</div></details>`;
+    const btns = el("div", "actions"); btns.style.justifyContent = "flex-start";
+    const wbox = el("div");
+    const w = el("button", "btn small", "▶ Watch it solved"); w.onclick = () => playWalk(p, wbox);
+    btns.append(w);
+    if (!ok) { const s = el("button", "btn small", "🔁 Try a similar one"); s.onclick = () => startSimilar(p.type, p.level); btns.append(s); }
+    r.append(btns, wbox);
     list.append(r);
   });
+  const allow = (paper.minutes * 60) / problems.length, slow = time.indexOf(Math.max(...time));
   $("resultsTitle").textContent = `🎉 ${paper.name} results`;
   $("score").textContent = `${score} / ${problems.length}`;
   $("scoreNote").textContent = (paper.points ? `${points} out of ${maxPoints} points. ` : "") + `Time used: ${fmtSec(used)}. ` + (timeUp ? "Time's up! " : "") +
+    `Pace: about ${fmtSec(allow)} per problem allowed; longest was #${slow + 1} (${fmtSec(time[slow])}). ` +
     (score === problems.length ? "Perfect score! 🏆" : score >= problems.length * 0.7 ? "Great job! 🌟" : "Missed problems were added to My mistakes. 💪");
   const d = load();
   d.contests.push({ date: new Date().toLocaleDateString(), day: dayKey(), id: paper.id, name: paper.name, score, total: problems.length, secUsed: Math.round(used), minutes: paper.minutes, ...(paper.points ? { points, maxPoints } : {}) });
@@ -469,13 +763,18 @@ function showLessons(openId, from) {
       <p><b>Use it when:</b> ${st.when}</p>
       <ol>${st.steps.map(s => `<li>${s}</li>`).join("")}</ol>
       <div class="ex"><b>Example:</b> ${st.example.q}<details><summary>Show the solution</summary><p>${st.example.a}</p></details></div>`);
+    if (canSpeak) {
+      const say = el("button", "btn small", "🔊 Read it to me");
+      say.onclick = () => speak(sayable(`${st.title}. Use it when: ${st.when}. ${st.steps.join(". ")}. Example: ${st.example.q}. Solution: ${st.example.a}`));
+      det.append(say, document.createTextNode(" "));
+    }
     if (n) {
       const b = el("button", "btn small primary", `Practice this strategy (${n} problem types) →`);
-      b.onclick = () => startPractice("strategy", st.id);
+      b.onclick = () => startPractice("strategy", { strategy: st.id });
       det.append(b, el("p"));
     }
     det.addEventListener("toggle", () => {
-      if (!det.open) return;
+      if (!det.open) { stopSpeaking(); return; }
       const d = load();
       if (!d.lessons.includes(st.id)) { d.lessons.push(st.id); save(d); checkBadges(); }
     });
@@ -496,7 +795,6 @@ function drillQuestion() {
   const b = R(2, 12), q = R(2, 12); return [`${b * q} ÷ ${b}`, q];
 }
 function startDrill() {
-  mode = "drill";
   const best = Math.max(0, ...load().drills.map(x => x.score));
   drill = { score: 0, wrong: 0, end: Date.now() + 120000, q: null, a: 0 };
   value = "";
@@ -504,6 +802,8 @@ function startDrill() {
   $("drillScore").textContent = "0";
   $("drillPlay").classList.remove("hidden"); $("drillDone").classList.add("hidden");
   $("drillPad").innerHTML = ""; $("drillPad").append(el("div", "display", "&nbsp;"), keypad(drillKey, "Clear"));
+  show("drill");
+  mode = "drill";
   nextDrill();
   clearInterval(tick);
   tick = setInterval(() => {
@@ -512,7 +812,6 @@ function startDrill() {
     $("drillTimer").classList.toggle("low", left < 15000);
     if (left === 0) endDrill(false);
   }, 250);
-  show("drill");
 }
 function nextDrill() { [drill.q, drill.a] = drillQuestion(); value = ""; $("drillQ").textContent = `${drill.q} = ?`; drillShow(); }
 function drillShow(flash) {
@@ -550,11 +849,10 @@ function endDrill(quitting) {
 }
 
 // ---------------------------------------------------------------- PARENT VIEW
-function showParent() {
-  const d = load(), s = statsOf(d), log = d.log;
-  const acc = log.length ? Math.round((100 * s.right) / log.length) : 0;
+function reportSections(d) {
+  const s = statsOf(d), log = d.log, acc = log.length ? Math.round((100 * s.right) / log.length) : 0;
   const totalMin = Math.round(log.reduce((a, x) => a + x.s, 0) / 60);
-  let h = `<div class="tiles">
+  const tiles = `<div class="tiles">
     <div class="tile"><b>${log.length}</b><span>problems answered</span></div>
     <div class="tile"><b>${log.length ? acc + "%" : "–"}</b><span>correct on first try</span></div>
     <div class="tile"><b>${d.days.length}</b><span>days practiced</span></div>
@@ -562,41 +860,73 @@ function showParent() {
     <div class="tile"><b>${totalMin}</b><span>minutes on problems</span></div>
     <div class="tile"><b>${Object.keys(d.mistakes).length}</b><span>types to review (${d.cleared} fixed)</span></div>
   </div>`;
-
-  // last 14 days chart
-  h += `<h3>Last 14 days</h3>` + chart14(log);
-
-  // papers
-  h += `<h3>Practice papers</h3>`;
-  const rows = PAPERS.map(p => {
+  const paperRows = PAPERS.map(p => {
     const runs = d.contests.filter(c => c.id === p.id || (!c.id && c.name === p.name));
     if (!runs.length) return `<tr><td>${p.icon} ${p.name}</td><td class="num">0</td><td class="num">–</td><td class="num">–</td><td class="num">–</td></tr>`;
-    const pct = c => Math.round((100 * (c.points != null ? c.points / c.maxPoints : c.score / c.total)));
+    const pct = c => Math.round(100 * (c.points != null ? c.points / c.maxPoints : c.score / c.total));
     const best = Math.max(...runs.map(pct)), last = runs.slice(-3).map(c => pct(c) + "%").join(", ");
     const timed = runs.filter(c => c.secUsed), pace = timed.length ? timed.reduce((a, c) => a + c.secUsed / c.total, 0) / timed.length / 60 : null;
     return `<tr><td>${p.icon} ${p.name}</td><td class="num">${runs.length}</td><td class="num">${best}%</td><td class="num">${last}</td><td class="num">${pace ? pace.toFixed(1) + " / " + (p.minutes / p.count).toFixed(1) : "–"}</td></tr>`;
   }).join("");
-  h += `<table class="data"><tr><th>Paper</th><th class="num">Taken</th><th class="num">Best</th><th class="num">Last 3</th><th class="num">Min per problem (used / allowed)</th></tr>${rows}</table>`;
-
-  // weakest problem types
+  const papers = `<table class="data"><tr><th>Paper</th><th class="num">Taken</th><th class="num">Best</th><th class="num">Last 3</th><th class="num">Min per problem (used / allowed)</th></tr>${paperRows}</table>`;
   const byType = {};
   log.forEach(x => { const t = byType[x.ty] || (byType[x.ty] = { ty: x.ty, tp: x.tp, n: 0, r: 0, s: 0 }); t.n++; t.r += x.ok; t.s += x.s; });
   const types = Object.values(byType).filter(t => t.n >= 2).sort((a, b) => a.r / a.n - b.r / b.n || b.n - a.n);
-  h += `<h3>Problem types that need work</h3>`;
-  h += types.length
+  const weak = types.length
     ? `<table class="data"><tr><th>Problem type</th><th>Topic</th><th class="num">Tries</th><th class="num">Correct</th><th class="num">Avg time</th></tr>` +
       types.slice(0, 10).map(t => `<tr><td>${t.ty}</td><td>${t.tp}</td><td class="num">${t.n}</td><td class="num">${Math.round((100 * t.r) / t.n)}%</td><td class="num">${fmtSec(t.s / t.n)}</td></tr>`).join("") + `</table>`
     : `<p class="muted">Needs a few more problems (at least 2 per type) before this list appears.</p>`;
-
-  // levels
-  h += `<h3>Smart level by topic</h3><table class="data"><tr><th>Topic</th><th>Level</th><th class="num">Correct</th></tr>` +
+  const levels = `<table class="data"><tr><th>Topic</th><th>Smart level</th><th class="num">Correct</th></tr>` +
     TOPICS.map(t => { const r = d.topics[t]; return `<tr><td>${t}</td><td>${LEVEL_NAMES[(d.adapt[t] || { L: 1 }).L]}</td><td class="num">${r && r.tries ? Math.round((100 * r.right) / r.tries) + "% of " + r.tries : "–"}</td></tr>`; }).join("") + `</table>`;
+  const drills = d.drills.length ? `Best: <b>${s.bestDrill}</b> · Last ${Math.min(5, d.drills.length)}: ${d.drills.slice(-5).map(x => x.score).join(", ")}` : `<span class="muted">No drills yet.</span>`;
+  const badges = Object.keys(d.badges).length ? BADGES.filter(b => d.badges[b.id]).map(b => `${b.i} ${b.n}`).join(" · ") : `<span class="muted">None yet.</span>`;
+  return { tiles, chart: chart14(log), papers, weak, levels, drills, badges };
+}
 
-  const drills = d.drills.slice(-5).map(x => x.score).join(", ");
-  h += `<h3>Speed drills</h3><p>${d.drills.length ? `Best: <b>${s.bestDrill}</b> · Last ${Math.min(5, d.drills.length)}: ${drills}` : `<span class="muted">No drills yet.</span>`}</p>`;
-  h += `<p class="fine">Everything is saved only on this iPad. Clearing Safari website data removes it.</p>
-    <div class="actions" style="justify-content:flex-start"><button class="btn small danger" onclick="resetAll()">Reset all progress</button></div>`;
+function showParent() {
+  const d = load(), r = reportSections(d), st = d.settings, today = dayKey();
+  let h = r.tiles + `<h3>Last 14 days</h3>` + r.chart + `<h3>Practice papers</h3>` + r.papers + `<h3>Problem types that need work</h3>` + r.weak +
+    `<h3>Topics</h3>` + r.levels + `<h3>Speed drills</h3><p>${r.drills}</p>`;
+
+  // settings: goal + contest dates
+  h += `<h3>⚙️ Daily goal & contest dates</h3>
+    <div class="form"><label>Daily goal: <input type="number" id="goalIn" min="1" max="100" value="${st.goal}" style="width:90px"> problems</label><button class="btn small" id="goalSave">Save</button></div>
+    <div class="form"><select id="cType">${PAPERS.map(p => `<option value="${p.id}">${p.icon} ${p.name.replace("-style", "")}</option>`).join("")}<option value="other">🏆 Other contest</option></select>
+      <input type="text" id="cName" placeholder="Name (for Other)" style="width:170px"><input type="date" id="cDate" min="${today}"><button class="btn small" id="cAdd">Add</button></div>
+    <div id="cList">${st.contests.length ? st.contests.slice().sort((a, b) => a.date.localeCompare(b.date)).map((c, i) => {
+      const p = PAPERS.find(x => x.id === c.id);
+      return `<div class="cd" style="margin:6px 0"><span>${p ? p.icon + " " + p.name.replace("-style", "") : "🏆 " + (c.name || "Contest")} · ${new Date(c.date + "T12:00").toLocaleDateString()}${c.date < today ? " (past)" : ""}</span><button class="btn small danger" data-del="${c.date}|${c.id}|${c.name || ""}">Remove</button></div>`;
+    }).join("") : `<p class="muted">No contest dates yet.</p>`}</div>`;
+
+  // explanations
+  const ex = d.explains.slice(-10).reverse();
+  h += `<h3>✍️ Explanations from your child</h3>` + (ex.length ? ex.map(x => `<div class="exitem"><span class="muted">${new Date(x.day + "T12:00").toLocaleDateString()} · ${x.type} · ${LEVEL_NAMES[x.level]}</span>
+      <details><summary>Problem (answer: ${x.answer})</summary>${x.svg || ""}<div>${x.q}</div></details>${x.note ? `<div style="font-size:18px;margin-top:6px">“${x.note.replace(/</g, "&lt;")}”</div>` : ""}${x.img ? `<img src="${x.img}" alt="Drawing">` : ""}</div>`).join("")
+    : `<p class="muted">After a correct answer, your child can tap ✍️ Explain how you solved it. Their explanations will show up here.</p>`);
+
+  // backup & report
+  const last = st.lastBackup;
+  h += `<h3>💾 Backup, restore & report</h3>
+    <p>Last backup: <b>${last ? new Date(last + "T12:00").toLocaleDateString() : "never"}</b>.${!last || daysBetween(last, today) > 14 ? ` <span class="warn" style="display:inline-block;padding:2px 10px">Back up soon!</span>` : ""}</p>
+    <p class="fine" style="margin-top:0">Progress is saved only on this iPad. A backup is a small file you can save to iCloud Drive or Files, and restore later (even on a new iPad).</p>
+    <div class="actions" style="justify-content:flex-start"><button class="btn small primary" id="bkBtn">💾 Back up now</button><button class="btn small" id="rsBtn">📂 Restore from backup</button><button class="btn small" id="rpBtn">🖨️ Print progress report</button></div>
+    <h3>Reset</h3><div class="actions" style="justify-content:flex-start"><button class="btn small danger" onclick="resetAll()">Reset all progress</button></div>`;
   $("parentBody").innerHTML = h;
+  $("goalSave").onclick = () => { const v = Math.max(1, Math.min(100, parseInt($("goalIn").value, 10) || 10)); const dd = load(); dd.settings.goal = v; save(dd); toast(`🎯 Daily goal set to ${v}`); showParent(); };
+  $("cAdd").onclick = () => {
+    const date = $("cDate").value, id = $("cType").value, name = $("cName").value.trim();
+    if (!date) { toast("Pick a date first 📅"); return; }
+    const dd = load(); dd.settings.contests.push({ id, date, ...(id === "other" ? { name: name || "Contest" } : {}) }); save(dd); showParent();
+  };
+  $("cList").querySelectorAll("[data-del]").forEach(b => { b.onclick = () => {
+    const [date, id, name] = b.dataset.del.split("|"), dd = load();
+    const k = dd.settings.contests.findIndex(c => c.date === date && c.id === id && (c.name || "") === name);
+    if (k >= 0) dd.settings.contests.splice(k, 1);
+    save(dd); showParent();
+  }; });
+  $("bkBtn").onclick = backup;
+  $("rsBtn").onclick = () => $("restoreFile").click();
+  $("rpBtn").onclick = printReport;
   show("parent");
 }
 
@@ -605,15 +935,14 @@ function chart14(log) {
   for (let i = 13; i >= 0; i--) { const t = new Date(); t.setDate(t.getDate() - i); days.push(t); }
   const data = days.map(t => { const k = dayKey(t), e = log.filter(x => x.d === k); return { t, ok: e.filter(x => x.ok).length, no: e.filter(x => !x.ok).length }; });
   const max = Math.max(5, ...data.map(x => x.ok + x.no)), W = 560, H = 190, L = 34, B = 160, T = 12, bw = (W - L - 10) / 14;
-  const Y = v => B - (v / max) * (B - T);
-  const GOOD = "#2e7d32", MISS = "#b0b8cc";
+  const Y = v => B - (v / max) * (B - T), GOOD = "#2e7d32", MISS = "#b0b8cc";
   let s = "";
   [0, Math.round(max / 2), max].forEach(v => { s += `<line x1="${L}" x2="${W - 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e7f1"/><text x="${L - 6}" y="${Y(v) + 4}" font-size="11" fill="#6b7394" text-anchor="end">${v}</text>`; });
   data.forEach((x, i) => {
     const x0 = L + 4 + i * bw, w = bw - 8, tip = `${x.t.toLocaleDateString(undefined, { month: "short", day: "numeric" })}: ${x.ok} correct, ${x.no} missed`;
     let y = B;
     if (x.ok) { const hgt = B - Y(x.ok); s += `<rect x="${x0}" y="${y - hgt}" width="${w}" height="${hgt}" rx="${x.no ? 0 : 4}" fill="${GOOD}"><title>${tip}</title></rect>`; y -= hgt + 2; }
-    if (x.no) { const hgt = B - Y(x.no); s += `<rect x="${x0}" y="${y - hgt}" width="${w}" height="${Math.max(hgt - 0, 1)}" rx="4" fill="${MISS}"><title>${tip}</title></rect>`; }
+    if (x.no) { const hgt = B - Y(x.no); s += `<rect x="${x0}" y="${y - hgt}" width="${w}" height="${Math.max(hgt, 1)}" rx="4" fill="${MISS}"><title>${tip}</title></rect>`; }
     if (!x.ok && !x.no) s += `<rect x="${x0}" y="${T}" width="${w}" height="${B - T}" fill="transparent"><title>${tip}</title></rect>`;
     if (i % 2 === 0 || i === 13) s += `<text x="${x0 + w / 2}" y="${B + 18}" font-size="11" fill="#6b7394" text-anchor="middle">${i === 13 ? "Today" : x.t.toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}</text>`;
   });
@@ -622,8 +951,49 @@ function chart14(log) {
     <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Problems answered per day for the last 14 days">${s}</svg>`;
 }
 
+// ---------------------------------------------------------------- BACKUP / RESTORE / REPORT
+async function backup() {
+  const d = load();
+  d.settings.lastBackup = dayKey();
+  const json = JSON.stringify({ app: "math-contest-coach", version: 1, saved: new Date().toISOString(), data: d });
+  const name = `contest-coach-backup-${dayKey()}.json`, blob = new Blob([json], { type: "application/json" });
+  const done = () => { save(d); toast("💾 Backup ready! Keep it somewhere safe."); showParent(); };
+  try {
+    const file = new File([blob], name, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Math Contest Coach backup" }); done(); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  done();
+}
+
+$("restoreFile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    const obj = JSON.parse(await f.text());
+    if (obj.app !== "math-contest-coach" || !obj.data || !Array.isArray(obj.data.log)) throw new Error("not a backup");
+    const when = obj.saved ? new Date(obj.saved).toLocaleDateString() : "an unknown date";
+    if (!confirm(`Restore the backup from ${when}? It has ${obj.data.log.length} answered problems. This REPLACES the progress on this iPad.`)) return;
+    localStorage.setItem(KEY, JSON.stringify(obj.data));
+    toast("📂 Progress restored!");
+    showParent();
+  } catch { alert("That file isn't a Math Contest Coach backup."); }
+});
+
+function printReport() {
+  const d = load(), r = reportSections(d);
+  $("printArea").innerHTML = `<div class="ph"><h2 style="margin:0">Math Contest Coach: progress report</h2><div>${new Date().toLocaleDateString()} · Daily goal: ${d.settings.goal} problems</div></div>
+    ${r.tiles}<h3>Last 14 days</h3>${r.chart}<h3>Practice papers</h3>${r.papers}<h3>Problem types that need work</h3>${r.weak}
+    <h3>Topics</h3>${r.levels}<h3>Speed drills</h3><p>${r.drills}</p><h3>Badges</h3><p>${r.badges}</p>`;
+  setTimeout(() => window.print(), 100);
+}
+
 function resetAll() {
-  if (!confirm("Erase ALL progress, badges and history on this iPad? This cannot be undone.")) return;
+  if (!confirm("Erase ALL progress, badges and history on this iPad? This cannot be undone. (Tip: back up first!)")) return;
   if (!confirm("Are you sure? Everything will be deleted.")) return;
   localStorage.removeItem(KEY);
   toast("Progress reset.");

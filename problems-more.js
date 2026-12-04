@@ -61,8 +61,44 @@ GENERATORS.push(
       const given = new Set(clues.filter(c => c.pos).map(c => c.i));
       const askable = kids.map((_, i) => i).filter(i => !given.has(i)), ai = pick(askable.length ? askable : [0]);
       const answer = items[truth[ai]];
-      const clueText = shuffle(clues).map((c, k) => `${k + 1}. ${kids[c.i]} ${c.pos ? set.has(items[c.j]) : set.not(items[c.j])}.`).join("<br>");
+      const ordered = shuffle(clues), clueSay = c => `${kids[c.i]} ${c.pos ? set.has(items[c.j]) : set.not(items[c.j])}`;
+      const clueText = ordered.map((c, k) => `${k + 1}. ${clueSay(c)}.`).join("<br>");
+      // Walkthrough: a grid where clues are crossed off one at a time
+      const cw = 70, lw = 74, th = 34, grid = kids.map(() => items.map(() => 0)); // 0 empty, -1 ✗, 1 ✓
+      let gsvg = "";
+      items.forEach((it, j) => { gsvg += tx(lw + j * cw + cw / 2, 24, it, 14); });
+      kids.forEach((k, i) => {
+        gsvg += tx(lw - 8, th + i * 44 + 28, k, 14, INK, "end");
+        items.forEach((_, j) => { gsvg += `<rect x="${lw + j * cw}" y="${th + i * 44}" width="${cw}" height="44" fill="#fff" stroke="${INK}" stroke-width="2"/>`; });
+      });
+      const marks = (hl) => kids.map((_, i) => items.map((_, j) => grid[i][j] === 0 ? "" :
+        tx(lw + j * cw + cw / 2, th + i * 44 + 32, grid[i][j] > 0 ? "✓" : "✗", 26, grid[i][j] > 0 ? "#2e7d32" : "#e53935"))).flat().join("") +
+        (hl ? `<rect x="${lw + hl[1] * cw + 3}" y="${th + hl[0] * 44 + 3}" width="${cw - 6}" height="38" fill="${HIFILL}" fill-opacity=".35" stroke="${HI}" stroke-width="3" rx="5"/>` : "");
+      const setYes = (i, j) => { kids.forEach((_, r) => { grid[r][j] = -1; }); items.forEach((_, q) => { grid[i][q] = -1; }); grid[i][j] = 1; };
+      const walk = [];
+      ordered.forEach((c, k) => {
+        if (c.pos) setYes(c.i, c.j); else if (grid[c.i][c.j] === 0) grid[c.i][c.j] = -1;
+        walk.push({ html: `Clue ${k + 1}: ${clueSay(c)} → ${c.pos ? "✓ (and ✗ the rest of that row and column)" : "✗"}`, ov: marks([c.i, c.j]) });
+      });
+      for (let guard = 0; guard < 20; guard++) {
+        let did = false;
+        for (let i = 0; i < n && !did; i++) {
+          const open = items.map((_, j) => j).filter(j => grid[i][j] === 0);
+          if (open.length === 1 && !grid[i].includes(1)) { setYes(i, open[0]); walk.push({ html: `Only one box is left for ${kids[i]}: ${items[open[0]]} ✓. Nobody else can have ${items[open[0]]}.`, ov: marks([i, open[0]]) }); did = true; }
+        }
+        for (let j = 0; j < n && !did; j++) {
+          const open = kids.map((_, i) => i).filter(i => grid[i][j] === 0);
+          if (open.length === 1 && !kids.some((_, i) => grid[i][j] === 1)) { setYes(open[0], j); walk.push({ html: `Only ${kids[open[0]]} can have ${items[j]} ✓.`, ov: marks([open[0], j]) }); did = true; }
+        }
+        if (!did) break;
+      }
+      if (kids.some((_, i) => !grid[i].includes(1))) {
+        kids.forEach((_, i) => setYes(i, truth[i]));
+        walk.push({ html: `Try the few choices that are left. Only one way fits every clue: ${kids.map((k, i) => `${k} – ${items[truth[i]]}`).join(", ")}.`, ov: marks() });
+      }
+      walk.push({ html: `So ${kids[ai]}: <b>${answer}</b>.`, ov: marks([ai, truth[ai]]) });
       return {
+        walkSvg: SVG(lw + n * cw + 10, th + n * 44 + 10, gsvg), walk,
         text: `${andList(kids)} ${set.intro}: ${andList(items)}.<br><br>${clueText}<br><br>${set.q(kids[ai])}`,
         answer, choices: [...items].sort(),
         hint: `Make a grid with names down the side and choices across the top. Put an ✗ for every "not". When a row or column has only one empty box left, that must be the answer!`,
@@ -82,8 +118,10 @@ GENERATORS.push(
         const S = 3 * c, target = pick([0, 1, 2, 3, 5, 6, 7, 8]), showN = lv(L, 6, 4, 3);
         const others = shuffle([...Array(9).keys()].filter(i => i !== target));
         const shown = new Set(L === 3 ? [4, ...others.filter(i => i !== 4).slice(0, showN - 1)] : others.slice(0, showN));
-        const known = new Map([...shown].map(i => [i, sq[i]])), steps = [];
-        if (L === 3) steps.push(`In a 3×3 magic square, the magic sum is always 3 × the middle number: 3 × ${c} = ${S}.`);
+        const known = new Map([...shown].map(i => [i, sq[i]])), steps = [], anim = [], filled = [];
+        const MC = i => [10 + (i % 3) * 64, 10 + Math.floor(i / 3) * 64];
+        const filledSVG = () => filled.map(([i, v]) => { const [x, y] = MC(i); return `<rect x="${x + 4}" y="${y + 4}" width="56" height="56" fill="#fff"/>` + tx(x + 32, y + 41, v, 24, i === target ? HI : "#2e7d32"); }).join("");
+        if (L === 3) { steps.push(`In a 3×3 magic square, the magic sum is always 3 × the middle number: 3 × ${c} = ${S}.`); anim.push(box(MC(4)[0] + 4, MC(4)[1] + 4, 56, 56)); }
         let progress = true;
         while (!known.has(target) && progress) {
           progress = false;
@@ -92,6 +130,8 @@ GENERATORS.push(
             if (unknown.length !== 1) continue;
             const others2 = line.filter(i => known.has(i)).map(i => known.get(i)), val = S - others2[0] - others2[1];
             known.set(unknown[0], val);
+            filled.push([unknown[0], val]);
+            anim.push(line.map(i => box(MC(i)[0] + 4, MC(i)[1] + 4, 56, 56)).join("") + filledSVG());
             steps.push(`${name[0].toUpperCase() + name.slice(1)}: ${S} − ${others2[0]} − ${others2[1]} = ${val}${unknown[0] === target ? " ← that's the ? square" : ""}`);
             progress = true;
             if (known.has(target)) break;
@@ -106,7 +146,7 @@ GENERATORS.push(
           if (i === target) svg += tx(x + 32, y + 42, "?", 28, "#e65100");
         }
         return {
-          svg: SVG(212, 212, svg),
+          svg: SVG(212, 212, svg), anim,
           text: L === 3
             ? `This is a magic square: every row, every column and both diagonals add up to the SAME number. What number goes in the ? square?`
             : `In this magic square, every row, every column and both diagonals add up to ${S}. What number goes in the ? square?`,
