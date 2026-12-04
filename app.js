@@ -23,11 +23,14 @@ function load() {
   d.settings = Object.assign(blankSettings(), d.settings || {});
   return d;
 }
-function save(d) {
+const newEpoch = () => ({ id: Math.random().toString(36).slice(2), at: Date.now() });
+function save(d, fromSync) {
+  if (!fromSync) d.updated = Date.now();
   if (d.log.length > 5000) d.log = d.log.slice(-5000);
   if (d.explains.length > 40) d.explains = d.explains.slice(-40);
   try { localStorage.setItem(KEY, JSON.stringify(d)); }
   catch { d.explains = d.explains.slice(-10).map(x => ({ ...x, img: null })); localStorage.setItem(KEY, JSON.stringify(d)); }
+  if (!fromSync && typeof scheduleSync === "function") scheduleSync();
 }
 const todayCount = d => d.log.filter(x => x.d === dayKey()).length;
 
@@ -36,7 +39,7 @@ function record(p, ok, sec) {
   const d = load(), day = dayKey(), before = todayCount(d);
   const t = d.topics[p.topic] || (d.topics[p.topic] = { right: 0, tries: 0 });
   t.tries++; if (ok) t.right++;
-  d.log.push({ d: day, ty: p.type, tp: p.topic, L: p.level, ok: ok ? 1 : 0, s: Math.round(sec || 0) });
+  d.log.push({ t: Date.now(), d: day, ty: p.type, tp: p.topic, L: p.level, ok: ok ? 1 : 0, s: Math.round(sec || 0) });
   if (!d.days.includes(day)) d.days.push(day);
   const m = d.mistakes[p.type];
   if (!ok) d.mistakes[p.type] = { L: Math.max(p.level, m ? m.L : 1), need: 2 };
@@ -613,7 +616,7 @@ function openExplain() {
     const note = ta.value.trim(), img = cb.checked ? padSnapshot() : null;
     if (!note && !img) { toast("Write or draw something first ✏️"); return; }
     const d = load();
-    d.explains.push({ day: dayKey(), type: current.type, level: current.level, q: current.text, svg: current.svg || "", answer: String(current.answer), note, img });
+    d.explains.push({ t: Date.now(), day: dayKey(), type: current.type, level: current.level, q: current.text, svg: current.svg || "", answer: String(current.answer), note, img });
     save(d);
     b.innerHTML = "";
     toast("✍️ Saved! A parent can read it in Parent view.");
@@ -741,7 +744,7 @@ function finishContest(timeUp) {
     `Pace: about ${fmtSec(allow)} per problem allowed; longest was #${slow + 1} (${fmtSec(time[slow])}). ` +
     (score === problems.length ? "Perfect score! 🏆" : score >= problems.length * 0.7 ? "Great job! 🌟" : "Missed problems were added to My mistakes. 💪");
   const d = load();
-  d.contests.push({ date: new Date().toLocaleDateString(), day: dayKey(), id: paper.id, name: paper.name, score, total: problems.length, secUsed: Math.round(used), minutes: paper.minutes, ...(paper.points ? { points, maxPoints } : {}) });
+  d.contests.push({ t: Date.now(), date: new Date().toLocaleDateString(), day: dayKey(), id: paper.id, name: paper.name, score, total: problems.length, secUsed: Math.round(used), minutes: paper.minutes, ...(paper.points ? { points, maxPoints } : {}) });
   save(d);
   checkBadges();
   show("results");
@@ -838,7 +841,7 @@ function endDrill(quitting) {
   mode = null;
   if (quitting) return showHome();
   const d = load(), best = Math.max(0, ...d.drills.map(x => x.score));
-  d.drills.push({ day: dayKey(), score: drill.score, wrong: drill.wrong });
+  d.drills.push({ t: Date.now(), day: dayKey(), score: drill.score, wrong: drill.wrong });
   if (!d.days.includes(dayKey())) d.days.push(dayKey());
   save(d);
   checkBadges();
@@ -906,9 +909,10 @@ function showParent() {
 
   // backup & report
   const last = st.lastBackup;
+  h += syncSection();
   h += `<h3>💾 Backup, restore & report</h3>
     <p>Last backup: <b>${last ? new Date(last + "T12:00").toLocaleDateString() : "never"}</b>.${!last || daysBetween(last, today) > 14 ? ` <span class="warn" style="display:inline-block;padding:2px 10px">Back up soon!</span>` : ""}</p>
-    <p class="fine" style="margin-top:0">Progress is saved only on this iPad. A backup is a small file you can save to iCloud Drive or Files, and restore later (even on a new iPad).</p>
+    <p class="fine" style="margin-top:0">A backup is a small file you can save to iCloud Drive or Files, and restore later (even on a new iPad). With GitHub sync on, you rarely need this.</p>
     <div class="actions" style="justify-content:flex-start"><button class="btn small primary" id="bkBtn">💾 Back up now</button><button class="btn small" id="rsBtn">📂 Restore from backup</button><button class="btn small" id="rpBtn">🖨️ Print progress report</button></div>
     <h3>Reset</h3><div class="actions" style="justify-content:flex-start"><button class="btn small danger" onclick="resetAll()">Reset all progress</button></div>
     <p class="fine">App version ${APP_VERSION}</p>`;
@@ -928,6 +932,7 @@ function showParent() {
   $("bkBtn").onclick = backup;
   $("rsBtn").onclick = () => $("restoreFile").click();
   $("rpBtn").onclick = printReport;
+  wireSync();
   show("parent");
 }
 
@@ -979,7 +984,9 @@ $("restoreFile").addEventListener("change", async e => {
     if (obj.app !== "math-contest-coach" || !obj.data || !Array.isArray(obj.data.log)) throw new Error("not a backup");
     const when = obj.saved ? new Date(obj.saved).toLocaleDateString() : "an unknown date";
     if (!confirm(`Restore the backup from ${when}? It has ${obj.data.log.length} answered problems. This REPLACES the progress on this iPad.`)) return;
-    localStorage.setItem(KEY, JSON.stringify(obj.data));
+    const d = Object.assign(blank(), obj.data);
+    d.epoch = newEpoch();   // replaces (not merges with) the progress on other devices too
+    save(d);
     toast("📂 Progress restored!");
     showParent();
   } catch { alert("That file isn't a Math Contest Coach backup."); }
@@ -994,15 +1001,17 @@ function printReport() {
 }
 
 function resetAll() {
-  if (!confirm("Erase ALL progress, badges and history on this iPad? This cannot be undone. (Tip: back up first!)")) return;
+  if (!confirm(`Erase ALL progress, badges and history${syncConfigured() ? " on this iPad AND in GitHub sync (every synced device)" : " on this iPad"}? This cannot be undone. (Tip: back up first!)`)) return;
   if (!confirm("Are you sure? Everything will be deleted.")) return;
-  localStorage.removeItem(KEY);
+  const d = blank();
+  d.epoch = newEpoch();     // tells other synced devices to reset too
+  save(d);
   toast("Progress reset.");
   showHome();
 }
 
 // ---------------------------------------------------------------- start
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 showHome();
 if ("serviceWorker" in navigator && window.isSecureContext) {
   // When a new version takes over, reload once so it shows right away (not mid-paper or mid-drill)
