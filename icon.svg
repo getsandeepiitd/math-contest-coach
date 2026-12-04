@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <rect width="180" height="180" rx="40" fill="#1e3c72"/>
+  <path d="M55 40h70v30a35 35 0 0 1-70 0z" fill="#ffb300"/>
+  <path d="M55 48H35a20 20 0 0 0 22 28M125 48h20a20 20 0 0 1-22 28" fill="none" stroke="#ffb300" stroke-width="8"/>
+  <rect x="82" y="104" width="16" height="22" fill="#ffb300"/>
+  <rect x="58" y="126" width="64" height="16" rx="4" fill="#ffb300"/>
+  <text x="90" y="80" font-family="Arial" font-weight="bold" font-size="34" text-anchor="middle" fill="#1e3c72">π</text>
+</svg>

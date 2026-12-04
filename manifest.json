@@ -1,0 +1,9 @@
+{
+  "name": "Math Contest Coach",
+  "short_name": "Contest Coach",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1e3c72",
+  "theme_color": "#1e3c72",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
