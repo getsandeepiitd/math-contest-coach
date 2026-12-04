@@ -530,7 +530,7 @@ const GENERATORS = [
     },
   },
   {
-    topic: "Number Sense", name: "Time and clocks",
+    topic: "Measurement & Money", name: "Time and clocks",
     make(L) {
       if (L === 3) {
         const h = R(1, 11), apart = Math.min(h, 12 - h), ans = 30 * apart;
@@ -872,7 +872,7 @@ const GENERATORS = [
   },
 ];
 
-const TOPICS = [...new Set(GENERATORS.map(g => g.topic))];
+// (More generators are added by pictures.js and problems-more.js.)
 
 // One problem at a given level (1-3) from a list of generators
 function makeProblem(gens, L) {
@@ -882,6 +882,10 @@ function makeProblem(gens, L) {
 
 // Turns a keypad problem into a 5-option multiple-choice problem
 function addChoices(p) {
+  if (p.choices && p.choices.length > 5) {
+    const keep = new Set([p.answer, ...shuffle(p.choices.filter(c => c !== p.answer)).slice(0, 4)]);
+    return { ...p, choices: p.choices.filter(c => keep.has(c)) };
+  }
   if (p.choices) return p;
   const a = p.answer, opts = new Set([a]);
   const tries = shuffle([a + 1, a - 1, a + 2, a - 2, a + 10, a - 10, a * 2, Math.round(a / 2), a + 5, a - 5, a + 3, a - 3, a + 4]);

@@ -19,28 +19,32 @@
     color: #1f2544; padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px);
   }
   .wrap { max-width: 820px; margin: 0 auto; }
-  header { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; color: #fff; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 18px 0; color: #fff; flex-wrap: wrap; }
   h1 { margin: 0; font-size: clamp(26px, 4.5vw, 40px); }
   h2 { margin: 0 0 12px; font-size: 24px; }
+  h3 { margin: 18px 0 8px; font-size: 19px; }
   .card { background: #fff; border-radius: 24px; padding: clamp(18px, 3.5vw, 32px); margin-bottom: 18px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
   .hidden { display: none !important; }
   button { font: inherit; cursor: pointer; border: none; border-radius: 16px; color: inherit; }
   .btn { font-size: 20px; font-weight: 600; padding: 14px 22px; background: #e8edf7; color: #1f2544; }
+  .btn.small { font-size: 16px; padding: 10px 16px; }
   .btn.primary { background: #ffb300; color: #1f2544; }
   .btn.green { background: #2e7d32; color: #fff; }
   .btn.ghost { background: rgba(255,255,255,.18); color: #fff; }
+  .btn.danger { background: #fdecea; color: #c62828; }
   .btn:active { transform: scale(.97); }
   .btn:disabled { opacity: .4; }
+  .pill { background: rgba(255,255,255,.18); color: #fff; padding: 8px 14px; border-radius: 30px; font-weight: 700; font-size: 17px; }
   .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
   .mode { text-align: left; padding: 18px; background: #f3f6fc; border: 3px solid transparent; }
   .mode:hover { border-color: #ffb300; }
-  .mode b { display: block; font-size: 22px; margin-bottom: 4px; }
+  .mode b { display: block; font-size: 21px; margin-bottom: 4px; }
   .mode span { color: #5a6283; font-size: 16px; }
   .label { margin: 18px 0 0; color: #6b7394; }
   .topics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .chip { padding: 8px 14px; font-size: 16px; background: #e8edf7; border-radius: 30px; }
   .chip.on { background: #1e3c72; color: #fff; }
-  .bar-row { display: grid; grid-template-columns: 150px 1fr 70px; align-items: center; gap: 10px; margin: 8px 0; font-size: 16px; }
+  .bar-row { display: grid; grid-template-columns: 170px 1fr 60px; align-items: center; gap: 10px; margin: 8px 0; font-size: 16px; }
   .bar { height: 14px; background: #e8edf7; border-radius: 10px; overflow: hidden; }
   .bar i { display: block; height: 100%; background: #43a047; }
   .muted { color: #6b7394; }
@@ -51,19 +55,26 @@
   .tag.l1 { background: #e8f5e9; color: #2e7d32; } .tag.l2 { background: #fff8e1; color: #b26a00; } .tag.l3 { background: #fce4ec; color: #c2185b; }
   .timer { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
   .timer.low { color: #ff8a80; }
-  .qtext { font-size: clamp(22px, 3.6vw, 30px); line-height: 1.45; margin: 16px 0 20px; }
+  .qtext { font-size: clamp(21px, 3.4vw, 28px); line-height: 1.45; margin: 16px 0 20px; }
+  .pic { display: block; width: 100%; max-width: 440px; height: auto; margin: 4px auto 14px; }
+  .arith { font-family: "Courier New", monospace; font-size: 34px; font-weight: 700; border-collapse: collapse; margin: 14px auto; }
+  .arith td { width: 1.1em; text-align: center; padding: 2px 4px; }
+  .arith td.op { color: #5a6283; }
+  .arith tr.sum td { border-top: 4px solid #1f2544; }
+  .lt { color: #e65100; font-weight: 800; }
   .display { font-size: 44px; font-weight: 700; text-align: center; background: #f3f6fc; border-radius: 16px; padding: 10px; min-height: 76px; letter-spacing: 3px; }
   .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; max-width: 420px; margin-left: auto; margin-right: auto; }
   .key { font-size: 32px; font-weight: 700; padding: 14px 0; background: #e8edf7; }
   .key:active { background: #c5d3ef; }
   .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-  .choice { font-size: 22px; padding: 16px; background: #e8edf7; font-weight: 600; }
+  .choice { font-size: 21px; padding: 16px; background: #e8edf7; font-weight: 600; }
   .choice.picked { background: #1e3c72; color: #fff; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
   .feedback { text-align: center; font-size: 24px; font-weight: 700; min-height: 1.4em; margin-top: 14px; }
   .feedback.ok { color: #2e7d32; } .feedback.no { color: #c62828; }
   .box { background: #fff8e1; border-left: 6px solid #ffb300; border-radius: 12px; padding: 14px 18px; margin-top: 14px; font-size: 19px; line-height: 1.6; }
   .box.sol { background: #e8f5e9; border-color: #43a047; }
+  .stratlink { display: inline-block; margin-top: 8px; color: #1565c0; font-weight: 700; background: none; padding: 0; font-size: 18px; text-decoration: underline; }
   .dots { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
   .dot { width: 44px; height: 44px; font-weight: 700; background: #e8edf7; border-radius: 50%; font-size: 17px; }
   .dot.done { background: #90caf9; } .dot.cur { outline: 3px solid #ffb300; }
@@ -73,6 +84,54 @@
   .review { border-top: 1px solid #e3e7f1; padding: 14px 0; }
   .review .res { font-weight: 700; margin-top: 8px; }
   details summary { cursor: pointer; color: #1565c0; font-weight: 600; margin-top: 6px; }
+
+  .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .badge { text-align: center; background: #fff8e1; border-radius: 16px; padding: 12px 6px; font-size: 14px; }
+  .badge .i { font-size: 34px; display: block; }
+  .badge.locked { background: #f1f3f8; color: #9aa1b9; }
+  .badge.locked .i { filter: grayscale(1); opacity: .45; }
+
+  .lesson { border: 2px solid #e3e7f1; border-radius: 18px; margin-bottom: 12px; padding: 4px 18px; }
+  .lesson summary { font-size: 22px; font-weight: 700; color: #1f2544; padding: 10px 0; }
+  .lesson ol { font-size: 18px; line-height: 1.6; }
+  .lesson .ex { background: #f3f6fc; border-radius: 12px; padding: 12px 16px; font-size: 18px; line-height: 1.6; margin-bottom: 12px; }
+
+  .drillq { font-size: clamp(54px, 11vw, 84px); font-weight: 800; text-align: center; margin: 8px 0; }
+  .drillstats { display: flex; justify-content: space-between; font-size: 24px; font-weight: 700; }
+  .flash-ok { animation: fok .35s; } .flash-no { animation: fno .35s; }
+  @keyframes fok { 0% { background: #c8e6c9; } 100% { background: #f3f6fc; } }
+  @keyframes fno { 0% { background: #ffcdd2; } 100% { background: #f3f6fc; } }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .tile { background: #f3f6fc; border-radius: 16px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 28px; }
+  .tile span { color: #5a6283; font-size: 14px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 16px; }
+  table.data th, table.data td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e3e7f1; }
+  table.data th { color: #5a6283; font-weight: 600; font-size: 14px; }
+  table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 16px; font-size: 14px; color: #5a6283; margin: 4px 0 6px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .chart { width: 100%; height: auto; display: block; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(140%); background: #1f2544; color: #fff; padding: 14px 22px; border-radius: 18px; font-size: 19px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.35); transition: transform .3s; z-index: 10; max-width: 92vw; text-align: center; }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  #printArea { display: none; }
+  @media print {
+    body { background: #fff; padding: 0; color: #000; }
+    .wrap, #toast { display: none !important; }
+    #printArea { display: block; font-size: 15px; }
+    .pq { display: flex; gap: 10px; break-inside: avoid; page-break-inside: avoid; margin: 0 0 18px; }
+    .pq .n { font-weight: 800; min-width: 28px; }
+    .pq .pic { max-width: 300px; margin: 6px 0; }
+    .pq .arith { font-size: 24px; margin: 6px 0; }
+    .pans { margin-top: 10px; }
+    .pchoices { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 8px; }
+    .key-page { page-break-before: always; break-before: page; }
+    .key-item { break-inside: avoid; margin-bottom: 10px; line-height: 1.5; }
+    .ph { border-bottom: 2px solid #000; margin-bottom: 14px; padding-bottom: 8px; }
+  }
 </style>
 </head>
 <body>
@@ -80,19 +139,21 @@
 
   <!-- ============ HOME ============ -->
   <section id="home">
-    <header><h1>🏆 Math Contest Coach</h1></header>
+    <header><h1>🏆 Math Contest Coach</h1><span class="pill" id="streakPill"></span></header>
 
     <div class="card">
       <h2>📝 Contest practice papers</h2>
       <div class="modes" id="paperList"></div>
-      <p class="fine">Practice papers use the same number of problems and time limit as each contest. The problems are original practice problems, not real contest questions.</p>
+      <p class="fine">Each practice paper has the same number of problems and time limit as the real contest. The problems are original practice problems, not real contest questions.</p>
     </div>
 
     <div class="card">
       <h2>🧠 Practice</h2>
       <div class="modes">
-        <button class="mode" onclick="startPractice()"><b>One at a time</b><span>Hints and step-by-step solutions</span></button>
+        <button class="mode" onclick="startPractice('normal')"><b>One at a time</b><span>Hints, strategies and step-by-step solutions</span></button>
+        <button class="mode" onclick="startReview()"><b>🔁 My mistakes <span id="mistakeCount"></span></b><span>Redo problems you missed until you get them right twice</span></button>
         <button class="mode" onclick="startQuickQuiz()"><b>⏱️ Quick quiz</b><span>5 problems · 15 minutes</span></button>
+        <button class="mode" onclick="startDrill()"><b>⚡ Speed drill</b><span>2 minutes of fast mental math</span></button>
       </div>
       <p class="label">Level:</p>
       <div class="topics" id="levelChips"></div>
@@ -101,9 +162,22 @@
     </div>
 
     <div class="card">
+      <h2>📚 Learn</h2>
+      <div class="modes">
+        <button class="mode" onclick="showLessons()"><b>Strategy lessons</b><span>11 problem-solving strategies, with worked examples</span></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🏅 Badges <span class="muted" id="badgeCount" style="font-size:18px"></span></h2>
+      <div class="badges" id="badgeGrid"></div>
+    </div>
+
+    <div class="card">
       <h2>📈 Progress</h2>
       <div id="stats"></div>
       <div id="history"></div>
+      <div class="actions" style="justify-content:flex-start"><button class="btn small" onclick="showParent()">👪 Parent view</button></div>
     </div>
   </section>
 
@@ -113,7 +187,11 @@
     <div class="card">
       <h2 id="introTitle"></h2>
       <div class="intro-list" id="introBody"></div>
-      <div class="actions"><button class="btn primary" id="introStart">Start the timer ▶</button></div>
+      <div class="actions">
+        <button class="btn primary" id="introStart">Start the timer ▶</button>
+        <button class="btn" id="introPrint">🖨️ Print a paper copy</button>
+      </div>
+      <p class="fine">Printing makes a new paper with an answer key on the last page. On iPad, tap Share → Print, or pinch out on the preview to save it as a PDF.</p>
     </div>
   </section>
 
@@ -145,320 +223,43 @@
       <div id="reviewList"></div>
     </div>
   </section>
+
+  <!-- ============ LESSONS ============ -->
+  <section id="lessons" class="hidden">
+    <header class="topbar"><button class="btn ghost" id="lessonsBack">← Back</button><h1 style="font-size:28px">📚 Strategies</h1><span></span></header>
+    <div class="card"><p class="muted" style="margin-top:0">Good contest solvers have a toolbox of strategies. Tap one to learn it, then practice it.</p><div id="lessonList"></div></div>
+  </section>
+
+  <!-- ============ SPEED DRILL ============ -->
+  <section id="drill" class="hidden">
+    <header class="topbar">
+      <button class="btn ghost" onclick="endDrill(true)">← Home</button>
+      <div style="color:#fff;font-weight:700;font-size:20px">⚡ Speed drill</div>
+      <div class="timer" id="drillTimer"></div>
+    </header>
+    <div class="card" id="drillPlay">
+      <div class="drillstats"><span>✅ <span id="drillScore">0</span></span><span class="muted" id="drillBest"></span></div>
+      <div class="drillq" id="drillQ"></div>
+      <div id="drillPad"></div>
+      <div class="actions"><button class="btn" onclick="skipDrill()">Skip ⏭</button></div>
+    </div>
+    <div class="card hidden" id="drillDone"></div>
+  </section>
+
+  <!-- ============ PARENT VIEW ============ -->
+  <section id="parent" class="hidden">
+    <header class="topbar"><button class="btn ghost" onclick="showHome()">← Home</button><h1 style="font-size:28px">👪 Parent view</h1><span></span></header>
+    <div class="card" id="parentBody"></div>
+  </section>
 </div>
 
+<div id="printArea"></div>
+<div id="toast"></div>
+
 <script src="problems.js"></script>
-<script>
-  const $ = id => document.getElementById(id);
-  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-  const LETTERS = "ABCDEFGHIJ";
-
-  // ---------- Saved progress (stays on the iPad) ----------
-  function load() {
-    try { return JSON.parse(localStorage.getItem("contestCoach")) || { topics: {}, contests: [] }; }
-    catch { return { topics: {}, contests: [] }; }
-  }
-  function save(d) { localStorage.setItem("contestCoach", JSON.stringify(d)); }
-  function record(topic, ok) {
-    const d = load();
-    const t = d.topics[topic] || (d.topics[topic] = { right: 0, tries: 0 });
-    t.tries++; if (ok) t.right++;
-    save(d);
-  }
-
-  // ---------- App state ----------
-  let mode = null;            // "practice" | "contest"
-  let current = null;         // practice problem
-  let value = "";             // typed answer
-  let firstTry = true;
-  let activeTopics = new Set(TOPICS);
-  let practiceLevel = 0;      // 0 = mixed, 1-3
-  let contest = null;         // { paper, problems, answers, idx, endAt }
-  let tick = null;
-
-  function show(id) {
-    ["home", "intro", "play", "results"].forEach(s => $(s).classList.toggle("hidden", s !== id));
-    window.scrollTo(0, 0);
-  }
-  const levelFor = () => practiceLevel || R(1, 3);
-  const activeGens = () => GENERATORS.filter(g => activeTopics.has(g.topic));
-
-  // ---------- HOME ----------
-  function showHome() {
-    clearInterval(tick);
-    mode = null;
-    renderPapers();
-    renderChips();
-    renderStats();
-    show("home");
-  }
-
-  function renderPapers() {
-    const box = $("paperList"); box.innerHTML = "";
-    PAPERS.forEach(p => {
-      const b = el("button", "mode", `<b>${p.icon} ${p.name}</b><span>${p.sub} · ${p.count} problems · ${p.minutes} min${p.multipleChoice ? " · multiple choice" : ""}</span>`);
-      b.onclick = () => showIntro(p);
-      box.append(b);
-    });
-  }
-
-  function renderChips() {
-    const lv = $("levelChips"); lv.innerHTML = "";
-    [[0, "🎲 Mixed"], [1, "🟢 Easy"], [2, "🟡 Medium"], [3, "🔴 Hard"]].forEach(([n, label]) => {
-      const c = el("button", "chip" + (practiceLevel === n ? " on" : ""), label);
-      c.onclick = () => { practiceLevel = n; renderChips(); };
-      lv.append(c);
-    });
-    const box = $("topicChips"); box.innerHTML = "";
-    TOPICS.forEach(t => {
-      const c = el("button", "chip" + (activeTopics.has(t) ? " on" : ""), t);
-      c.onclick = () => {
-        if (activeTopics.has(t) && activeTopics.size > 1) activeTopics.delete(t); else activeTopics.add(t);
-        renderChips();
-      };
-      box.append(c);
-    });
-  }
-
-  function renderStats() {
-    const d = load();
-    const s = $("stats"); s.innerHTML = "";
-    const any = TOPICS.some(t => d.topics[t]);
-    if (!any) s.innerHTML = `<p class="muted">No problems solved yet. Let's get started!</p>`;
-    else TOPICS.forEach(t => {
-      const r = d.topics[t] || { right: 0, tries: 0 };
-      const pct = r.tries ? Math.round(100 * r.right / r.tries) : 0;
-      s.innerHTML += `<div class="bar-row"><span>${t}</span><div class="bar"><i style="width:${pct}%"></i></div><span>${r.tries ? pct + "%" : "–"}</span></div>`;
-    });
-    const recent = d.contests.slice(-8).reverse();
-    $("history").innerHTML = recent.length
-      ? `<p style="margin-top:18px"><b>Recent papers</b></p>` + recent.map(c =>
-          `<div class="muted">${c.date} · ${c.name || "Contest"} — ${c.score} / ${c.total}${c.points != null ? ` (${c.points} / ${c.maxPoints} points)` : ""}</div>`).join("")
-      : "";
-  }
-
-  // ---------- PAPER INTRO ----------
-  function showIntro(p) {
-    $("introTitle").textContent = `${p.icon} ${p.name} practice paper (${p.sub})`;
-    $("introBody").innerHTML = `<p>${p.note}</p>
-      <ul><li><b>${p.count}</b> problems, easiest first</li><li><b>${p.minutes}</b> minutes on the timer</li>
-      <li>You can skip around and come back to problems</li><li>Have scratch paper and a pencil ready ✏️</li></ul>`;
-    $("introStart").onclick = () => startContest(p);
-    show("intro");
-  }
-
-  function startQuickQuiz() {
-    startContest({ id: "quick", icon: "⏱️", name: "Quick quiz", count: 5, minutes: 15, levels: Array.from({ length: 5 }, levelFor), gens: activeGens() });
-  }
-
-  // ---------- Answer input (keypad or choice buttons) ----------
-  function renderAnswer(p, onChange) {
-    const area = $("answerArea"); area.innerHTML = "";
-    if (p.choices) {
-      const wrap = el("div", "choices");
-      const lettered = p.choices.length <= 5;
-      p.choices.forEach((c, i) => {
-        const b = el("button", "choice" + (value === c ? " picked" : ""), lettered ? `${LETTERS[i]})&nbsp; ${c}` : c);
-        b.onclick = () => { value = c; onChange(); renderAnswer(p, onChange); };
-        wrap.append(b);
-      });
-      area.append(wrap);
-    } else {
-      area.append(el("div", "display", value || "&nbsp;"));
-      const pad = el("div", "keypad");
-      ["1","2","3","4","5","6","7","8","9","Clear","0","⌫"].forEach(k => {
-        const b = el("button", "key", k);
-        if (k === "Clear") b.style.fontSize = "22px";
-        b.onclick = () => {
-          if (k === "⌫") value = value.slice(0, -1);
-          else if (k === "Clear") value = "";
-          else if (value.length < 6) value = value === "0" ? k : value + k;
-          onChange(); renderAnswer(p, onChange);
-        };
-        pad.append(b);
-      });
-      area.append(pad);
-    }
-  }
-
-  const onContestChange = () => { contest.answers[contest.idx] = value; renderDots(); };
-
-  // Lets kids type on a hardware keyboard too
-  document.addEventListener("keydown", e => {
-    if (!mode) return;
-    const p = mode === "practice" ? current : contest.problems[contest.idx];
-    if (p.choices) return;
-    if (e.key === "Enter" && mode === "practice") return checkPractice();
-    if (/^[0-9]$/.test(e.key) && value.length < 6) value += e.key;
-    else if (e.key === "Backspace") value = value.slice(0, -1);
-    else return;
-    const cb = mode === "contest" ? onContestChange : () => {};
-    cb(); renderAnswer(p, cb);
-  });
-
-  const isRight = (p, v) => String(v) === String(p.answer);
-
-  function setTags(p, label) {
-    $("tag").textContent = label;
-    $("lvlTag").textContent = LEVEL_NAMES[p.level];
-    $("lvlTag").className = "tag l" + p.level;
-  }
-
-  // ---------- PRACTICE ----------
-  function startPractice() {
-    mode = "practice";
-    $("modeLabel").textContent = "Practice";
-    $("timer").textContent = "";
-    $("dots").innerHTML = "";
-    nextPractice();
-    show("play");
-  }
-
-  function nextPractice() {
-    current = makeProblem(activeGens(), levelFor());
-    value = ""; firstTry = true;
-    setTags(current, current.topic);
-    $("qtext").innerHTML = current.text;
-    $("feedback").textContent = ""; $("feedback").className = "feedback";
-    $("extra").innerHTML = "";
-    renderAnswer(current, () => {});
-    practiceButtons(false);
-    window.scrollTo(0, 0);
-  }
-
-  function practiceButtons(solved) {
-    const a = $("actions"); a.innerHTML = "";
-    if (!solved) {
-      const check = el("button", "btn primary", "Check ✓"); check.onclick = checkPractice;
-      const hint = el("button", "btn", "💡 Hint"); hint.onclick = () => showBox("hint");
-      const sol = el("button", "btn", "📖 Show solution"); sol.onclick = () => { if (firstTry) { record(current.topic, false); firstTry = false; } reveal(); };
-      a.append(check, hint, sol);
-    } else {
-      const next = el("button", "btn green", "Next problem →"); next.onclick = nextPractice;
-      a.append(next);
-    }
-  }
-
-  function showBox(kind) {
-    if ($("extra").querySelector("." + kind)) return;
-    const html = kind === "hint" ? "💡 " + current.hint : "📖 " + current.solution;
-    $("extra").append(el("div", "box " + kind, html));
-  }
-
-  function reveal() { showBox("sol"); practiceButtons(true); }
-
-  function checkPractice() {
-    if (value === "") return;
-    const ok = isRight(current, value);
-    if (firstTry) { record(current.topic, ok); firstTry = false; }
-    const fb = $("feedback");
-    if (ok) {
-      fb.textContent = pick(["Correct! 🎉", "Nice work! 🌟", "You got it! 🚀"]); fb.className = "feedback ok";
-      reveal();
-    } else {
-      fb.textContent = "Not quite. Try again, or use a hint. 💪"; fb.className = "feedback no";
-    }
-  }
-
-  // ---------- CONTEST / PAPERS ----------
-  function startContest(paper) {
-    mode = "contest";
-    const problems = paper.gens
-      ? paper.levels.map(L => makeProblem(paper.gens, L)).sort((a, b) => a.level - b.level)
-      : makePaper(paper.levels, paper.multipleChoice);
-    contest = { paper, problems, answers: Array(problems.length).fill(""), idx: 0, endAt: Date.now() + paper.minutes * 60000 };
-    $("modeLabel").textContent = paper.name;
-    $("feedback").textContent = ""; $("extra").innerHTML = "";
-    showContestProblem();
-    updateTimer();
-    clearInterval(tick);
-    tick = setInterval(updateTimer, 500);
-    show("play");
-  }
-
-  function updateTimer() {
-    const left = Math.max(0, contest.endAt - Date.now());
-    const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
-    $("timer").textContent = `⏱ ${m}:${String(s).padStart(2, "0")}`;
-    $("timer").classList.toggle("low", left < 60000);
-    if (left === 0) finishContest(true);
-  }
-
-  function pointsFor(p) { return contest.paper.points ? contest.paper.points[p.level] : 1; }
-
-  function showContestProblem() {
-    const p = contest.problems[contest.idx];
-    value = contest.answers[contest.idx];
-    const pts = contest.paper.points ? ` · ${pointsFor(p)} points` : "";
-    setTags(p, `Problem ${contest.idx + 1} of ${contest.problems.length}${pts}`);
-    $("qtext").innerHTML = p.text;
-    renderAnswer(p, onContestChange);
-    const a = $("actions"); a.innerHTML = "";
-    const prev = el("button", "btn", "◀ Back"); prev.disabled = contest.idx === 0;
-    prev.onclick = () => { contest.idx--; showContestProblem(); };
-    const last = contest.idx === contest.problems.length - 1;
-    const next = el("button", "btn primary", last ? "Finish ✓" : "Next ▶");
-    next.onclick = () => last ? confirmFinish() : (contest.idx++, showContestProblem());
-    a.append(prev, next);
-    if (!last) { const fin = el("button", "btn", "Finish"); fin.onclick = confirmFinish; a.append(fin); }
-    renderDots();
-    window.scrollTo(0, 0);
-  }
-
-  function renderDots() {
-    const d = $("dots"); d.innerHTML = "";
-    contest.problems.forEach((_, i) => {
-      const b = el("button", "dot" + (contest.answers[i] ? " done" : "") + (i === contest.idx ? " cur" : ""), i + 1);
-      b.onclick = () => { contest.idx = i; showContestProblem(); };
-      d.append(b);
-    });
-  }
-
-  function confirmFinish() {
-    const blank = contest.answers.filter(a => !a).length;
-    if (blank && !confirm(`You have ${blank} unanswered problem(s). Finish anyway?`)) return;
-    finishContest(false);
-  }
-
-  function finishContest(timeUp) {
-    clearInterval(tick);
-    mode = null;
-    const { paper, problems, answers } = contest;
-    let score = 0, points = 0, maxPoints = 0;
-    const list = $("reviewList"); list.innerHTML = "";
-    problems.forEach((p, i) => {
-      const ok = isRight(p, answers[i]), pts = pointsFor(p);
-      maxPoints += pts;
-      if (ok) { score++; points += pts; }
-      record(p.topic, ok);
-      const r = el("div", "review");
-      r.innerHTML = `<span class="tag">${i + 1} · ${p.topic}</span><span class="tag l${p.level}">${LEVEL_NAMES[p.level]}</span>
-        <div style="font-size:19px;margin-top:8px">${p.text}</div>
-        <div class="res" style="color:${ok ? "#2e7d32" : "#c62828"}">${ok ? "✅" : "❌"} Your answer: ${answers[i] || "(blank)"}${ok ? "" : ` · Correct: ${p.answer}`}</div>
-        <details${ok ? "" : " open"}><summary>Solution</summary><div class="box sol">${p.solution}</div></details>`;
-      list.append(r);
-    });
-    $("resultsTitle").textContent = `🎉 ${paper.name} results`;
-    $("score").textContent = `${score} / ${problems.length}`;
-    $("scoreNote").textContent = (paper.points ? `${points} out of ${maxPoints} points. ` : "") + (timeUp ? "Time's up! " : "") +
-      (score === problems.length ? "Perfect score! 🏆" : score >= problems.length * 0.7 ? "Great job! 🌟" : "Review the solutions below and try again! 💪");
-    const d = load();
-    d.contests.push({ date: new Date().toLocaleDateString(), name: paper.name, score, total: problems.length, ...(paper.points ? { points, maxPoints } : {}) });
-    save(d);
-    show("results");
-  }
-
-  function quit() {
-    if (mode === "contest" && !confirm("Leave this paper? Your answers will be lost.")) return;
-    showHome();
-  }
-
-  showHome();
-
-  // Offline support (only works when the app is served over https or localhost)
-  if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
-  }
-</script>
+<script src="pictures.js"></script>
+<script src="problems-more.js"></script>
+<script src="strategies.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
